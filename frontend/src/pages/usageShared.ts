@@ -126,6 +126,13 @@ export function happyHourPct(f: MpanFigures): number | null {
   return f.kwh !== 0 ? (f.kwhHappyHour / f.kwh) * 100 : null
 }
 
+// Peak share of the full total - whatever's left once off-peak and happy-hour are taken out,
+// the same "peak" the Peak Usage insight card and the table's own peak bar segment use. Same
+// denominator as offPeakPct/happyHourPct, so the three always sum to 100% of kwh.
+export function peakPct(f: MpanFigures): number | null {
+  return f.kwh !== 0 ? ((f.kwh - f.kwhOffPeak - f.kwhHappyHour) / f.kwh) * 100 : null
+}
+
 export function meterPointLabel(meterPoint: MeterPoint): string {
   if (meterPoint.meterType === 'GAS') return 'Gas'
   return meterPoint.isExport ? 'Elec (Export)' : 'Elec (Import)'

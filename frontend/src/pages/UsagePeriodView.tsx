@@ -18,6 +18,7 @@ import {
   isNetView,
   meterPointLabel,
   offPeakPct,
+  peakPct,
   type ChartView,
   type MpanFigures,
   type PeriodRow,
@@ -734,6 +735,10 @@ export default function UsagePeriodView({
                 <StatTile
                   label="Off-peak %"
                   value={insightsData.importHasOffPeak ? formatPercent(offPeakPct(insightsData.importFigures)) : '–'}
+                />
+                <StatTile
+                  label="Peak %"
+                  value={insightsData.importHasOffPeak ? formatPercent(peakPct(insightsData.importFigures)) : '–'}
                 />
                 {insightsData.importFigures.kwhHappyHour !== 0 && (
                   <StatTile label="Happy Hour %" value={formatPercent(happyHourPct(insightsData.importFigures))} />
