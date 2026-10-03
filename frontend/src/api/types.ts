@@ -29,6 +29,7 @@ export interface UsageDayAggregate {
   usageDate: string
   intervalCount: number
   missingIntervalCount: number
+  estimatedIntervalCount: number
   kwh: number
   cost: number
   avgRate: number | null
@@ -41,6 +42,7 @@ export interface UsageDayAggregate {
 export interface UsageTotals {
   intervalCount: number
   missingIntervalCount: number
+  estimatedIntervalCount: number
   kwh: number
   cost: number
   avgRate: number | null
@@ -58,6 +60,7 @@ export interface UsageHalfHourAggregate {
   usageInterval: string
   intervalCount: number
   missingIntervalCount: number
+  estimatedIntervalCount: number
   kwh: number
   cost: number
   avgRate: number | null
@@ -79,6 +82,7 @@ export interface UsageWeekAggregate {
   usageWeek: string
   intervalCount: number
   missingIntervalCount: number
+  estimatedIntervalCount: number
   kwh: number
   cost: number
   avgRate: number | null
@@ -100,6 +104,7 @@ export interface UsageMonthAggregate {
   usageMonth: string
   intervalCount: number
   missingIntervalCount: number
+  estimatedIntervalCount: number
   kwh: number
   cost: number
   avgRate: number | null
@@ -121,6 +126,7 @@ export interface UsageYearAggregate {
   usageYear: string
   intervalCount: number
   missingIntervalCount: number
+  estimatedIntervalCount: number
   kwh: number
   cost: number
   avgRate: number | null

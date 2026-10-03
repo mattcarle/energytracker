@@ -50,6 +50,7 @@ async function fetchMonthItems(mpan: string, fromDate: string, toDate: string): 
     costHappyHour: m.costHappyHour,
     intervalCount: m.intervalCount,
     missingIntervalCount: m.missingIntervalCount,
+    estimatedIntervalCount: m.estimatedIntervalCount,
   }))
 }
 

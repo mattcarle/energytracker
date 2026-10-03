@@ -41,6 +41,7 @@ async function fetchDayItems(mpan: string, fromDate: string, toDate: string): Pr
     costHappyHour: d.costHappyHour,
     intervalCount: d.intervalCount,
     missingIntervalCount: d.missingIntervalCount,
+    estimatedIntervalCount: d.estimatedIntervalCount,
   }))
 }
 

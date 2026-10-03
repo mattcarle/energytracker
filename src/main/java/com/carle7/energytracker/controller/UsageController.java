@@ -235,18 +235,20 @@ public class UsageController {
     private UsageTotals computeTotals(List<? extends UsageAggregateProjection> rows) {
         long intervalCount = 0;
         long missingIntervalCount = 0;
+        long estimatedIntervalCount = 0;
         BigDecimal kwh = BigDecimal.ZERO;
         BigDecimal cost = BigDecimal.ZERO;
         for (UsageAggregateProjection row : rows) {
             intervalCount += row.getIntervalCount();
             missingIntervalCount += row.getMissingIntervalCount();
+            estimatedIntervalCount += row.getEstimatedIntervalCount();
             kwh = kwh.add(row.getKwh());
             cost = cost.add(row.getCost());
         }
         BigDecimal avgRate = kwh.compareTo(BigDecimal.ZERO) != 0
                 ? cost.divide(kwh, 6, RoundingMode.HALF_UP)
                 : null;
-        return new UsageTotals(intervalCount, missingIntervalCount, kwh, cost, avgRate);
+        return new UsageTotals(intervalCount, missingIntervalCount, estimatedIntervalCount, kwh, cost, avgRate);
     }
 
     public static class HappyHourSavingsResponse {
@@ -403,6 +405,11 @@ public class UsageController {
         }
 
         @Override
+        public Long getEstimatedIntervalCount() {
+            return delegate.getEstimatedIntervalCount();
+        }
+
+        @Override
         public BigDecimal getKwh() {
             return delegate.getKwh();
         }
@@ -460,6 +467,11 @@ public class UsageController {
         @Override
         public Long getMissingIntervalCount() {
             return delegate.getMissingIntervalCount();
+        }
+
+        @Override
+        public Long getEstimatedIntervalCount() {
+            return delegate.getEstimatedIntervalCount();
         }
 
         @Override
@@ -523,6 +535,11 @@ public class UsageController {
         }
 
         @Override
+        public Long getEstimatedIntervalCount() {
+            return delegate.getEstimatedIntervalCount();
+        }
+
+        @Override
         public BigDecimal getKwh() {
             return delegate.getKwh();
         }
@@ -580,6 +597,11 @@ public class UsageController {
         @Override
         public Long getMissingIntervalCount() {
             return delegate.getMissingIntervalCount();
+        }
+
+        @Override
+        public Long getEstimatedIntervalCount() {
+            return delegate.getEstimatedIntervalCount();
         }
 
         @Override
@@ -643,6 +665,11 @@ public class UsageController {
         }
 
         @Override
+        public Long getEstimatedIntervalCount() {
+            return delegate.getEstimatedIntervalCount();
+        }
+
+        @Override
         public BigDecimal getKwh() {
             return delegate.getKwh();
         }
@@ -666,13 +693,16 @@ public class UsageController {
     public static class UsageTotals {
         private final long intervalCount;
         private final long missingIntervalCount;
+        private final long estimatedIntervalCount;
         private final BigDecimal kwh;
         private final BigDecimal cost;
         private final BigDecimal avgRate;
 
-        public UsageTotals(long intervalCount, long missingIntervalCount, BigDecimal kwh, BigDecimal cost, BigDecimal avgRate) {
+        public UsageTotals(long intervalCount, long missingIntervalCount, long estimatedIntervalCount,
+                            BigDecimal kwh, BigDecimal cost, BigDecimal avgRate) {
             this.intervalCount = intervalCount;
             this.missingIntervalCount = missingIntervalCount;
+            this.estimatedIntervalCount = estimatedIntervalCount;
             this.kwh = kwh;
             this.cost = cost;
             this.avgRate = avgRate;
@@ -684,6 +714,10 @@ public class UsageController {
 
         public long getMissingIntervalCount() {
             return missingIntervalCount;
+        }
+
+        public long getEstimatedIntervalCount() {
+            return estimatedIntervalCount;
         }
 
         public BigDecimal getKwh() {

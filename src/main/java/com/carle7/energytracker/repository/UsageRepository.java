@@ -25,11 +25,22 @@ public interface UsageRepository extends JpaRepository<Usage, Long>, UsageReposi
     @Transactional
     void deleteByMpanAndIntervalFromGreaterThanEqual(String mpan, LocalDateTime intervalFrom);
 
+    // Excludes placeholder rows (missing = TRUE, whether a flat zero or a Growatt estimate) so
+    // "latest" always means the latest real Octopus reading - two different callers both rely on
+    // that: OctopusService.loadUsageData uses it as the resume point for how far back to
+    // re-fetch, and UsageByDay's lag warning uses it to know when Octopus itself hasn't caught
+    // up. Either one reading "latest" as the trailing placeholder's reach (which, now that
+    // DataIntegrityService extends it to within the hour - see its trailing-gap handling - would
+    // otherwise look like "fully caught up" even while the real data is still days behind) would
+    // defeat its own purpose: the resume point would never look back far enough to actually
+    // re-fetch an older backlog once Octopus publishes it, and the warning would stop firing
+    // despite nothing real having arrived.
     @Query(value = """
             SELECT mpan AS mpan,
                    MIN(interval_from) AS earliest,
                    MAX(interval_to) AS latest
             FROM usage
+            WHERE missing = FALSE
             GROUP BY mpan
             """, nativeQuery = true)
     List<UsageDateRangeProjection> findDateRangeByMpan();

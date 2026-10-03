@@ -167,6 +167,14 @@ function missingKey(mpan: string): string {
   return `${mpan}_missing`
 }
 
+// Whether any of the period's placeholder intervals for this MPAN carry a Growatt-derived grid
+// estimate rather than a flat zero - see MpanFigures.estimatedIntervalCount. Drives the
+// "Estimated (Growatt)" legend entry only; the bar's own hatch is already driven by missingKey
+// above, since an estimated interval is always also a missing one (see Usage.estimated).
+function estimatedKey(mpan: string): string {
+  return `${mpan}_estimated`
+}
+
 function fullyMissingKey(mpan: string): string {
   return `${mpan}_fullyMissing`
 }
@@ -366,8 +374,10 @@ export default function UsageBarChart({ rows, meterPoints, metric, offPeakAvaila
       const hasSplit = offPeakAvailableByMpan?.get(mp.mpan) ?? false
       const intervalCount = figures?.intervalCount ?? 0
       const missingIntervalCount = figures?.missingIntervalCount ?? 0
+      const estimatedIntervalCount = figures?.estimatedIntervalCount ?? 0
       const isFullyMissing = intervalCount > 0 && missingIntervalCount === intervalCount
       point[missingKey(mp.mpan)] = missingIntervalCount > 0
+      point[estimatedKey(mp.mpan)] = estimatedIntervalCount > 0
       point[fullyMissingKey(mp.mpan)] = isFullyMissing
       const exportEpsilon = isFullyMissing && mp.isExport ? EXPORT_ZERO_EPSILON : 0
       if (metric === 'cost') {
@@ -532,6 +542,7 @@ export default function UsageBarChart({ rows, meterPoints, metric, offPeakAvaila
   ]
 
   const hasAnyMissing = data.some((point) => meterPoints.some((mp) => point[missingKey(mp.mpan)]))
+  const hasAnyEstimated = data.some((point) => meterPoints.some((mp) => point[estimatedKey(mp.mpan)]))
 
   // MPANs with any happy-hour usage in the range shown - only these get a happy-hour bar segment
   // (and legend entry), so a page with no happy hours is unchanged.
@@ -851,6 +862,17 @@ export default function UsageBarChart({ rows, meterPoints, metric, offPeakAvaila
           <span className="usage-bar-chart__legend-entry">
             <span className="usage-bar-chart__legend-swatch usage-bar-chart__legend-swatch--missing" />
             Missing data
+          </span>
+        )}
+        {/* Same hatch swatch as "Missing data" above - an estimated bar is patterned the same
+            way a flat-missing one is (both are placeholders, not a real Octopus reading), just
+            backed by a real Growatt-derived figure instead of zero. Shown as its own entry
+            (rather than folded into "Missing data") so the wording is accurate; a range mixing
+            both kinds of placeholder shows both entries. */}
+        {hasAnyEstimated && (
+          <span className="usage-bar-chart__legend-entry">
+            <span className="usage-bar-chart__legend-swatch usage-bar-chart__legend-swatch--missing" />
+            Estimated (Growatt)
           </span>
         )}
         {/* One entry for both the bars' happy-hour segment and, on the Day page, the shaded band

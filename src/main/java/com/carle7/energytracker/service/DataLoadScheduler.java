@@ -26,6 +26,9 @@ public class DataLoadScheduler {
     @Autowired
     private GrowattCredentialsService growattCredentialsService;
 
+    @Autowired
+    private DataIntegrityService dataIntegrityService;
+
     @Value("${app.startup-usage-load.enabled:true}")
     private boolean startupUsageLoadEnabled;
 
@@ -52,6 +55,11 @@ public class DataLoadScheduler {
         } else {
             logger.info("Startup usage load complete: {} usage record(s) loaded", result.getUsageCount());
         }
+
+        // Same reasoning as the hourly job's own call (see loadLatestUsageHourly) - without this,
+        // a restart would leave estimated/missing placeholders stale until the next :15 past the
+        // hour, rather than catching up immediately the way the usage load above already does.
+        dataIntegrityService.checkDataIntegrity();
     }
 
     // Octopus's usage readings land with a lag of a day or more, at no fixed time, so they're
@@ -71,6 +79,14 @@ public class DataLoadScheduler {
         } else {
             logger.info("Scheduled hourly usage load complete: {} usage record(s) loaded", usageResult.getUsageCount());
         }
+
+        // Refreshes missing/estimated placeholders right after fresh Octopus data lands, so a
+        // half-hour that's still lagging gets backed by a current Growatt estimate (when one's
+        // available) within the hour, rather than only when someone happens to visit Manage Data
+        // and clicks "Check Data Integrity". Growatt traffic stays bounded: fillMissingUsage only
+        // calls out for the handful of dates actually still lagging (typically 1-2), caching one
+        // mix_data call per date across every electricity meter point.
+        dataIntegrityService.checkDataIntegrity();
     }
 
     // Agreements, standing charges and unit rates change rarely and are published overnight - 02:00

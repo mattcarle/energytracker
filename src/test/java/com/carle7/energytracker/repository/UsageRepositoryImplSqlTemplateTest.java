@@ -36,6 +36,8 @@ class UsageRepositoryImplSqlTemplateTest {
             assertThat(sql).contains("LEFT JOIN happy_hour hh ON z.local_time >= hh.valid_from AND z.local_time < hh.valid_to");
             assertThat(sql).contains(HAPPY_HOUR_IMPORT_ONLY);
             assertThat(sql).contains("COALESCE(hh.rate * 100, r.value_inc_vat)");
+            assertThat(sql).contains("SUM(CASE WHEN u.missing THEN 1 ELSE 0 END) AS missingIntervalCount");
+            assertThat(sql).contains("SUM(CASE WHEN u.estimated THEN 1 ELSE 0 END) AS estimatedIntervalCount");
             assertThat(sql).contains("AND z.local_time >= :fromDate");
             assertThat(sql).contains("AND z.local_time < :toDate");
             assertThat(sql).contains("AND r.payment_method IN (:paymentMethods)");

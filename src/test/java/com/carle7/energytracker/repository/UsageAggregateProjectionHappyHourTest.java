@@ -45,6 +45,11 @@ class UsageAggregateProjectionHappyHourTest {
             }
 
             @Override
+            public Long getEstimatedIntervalCount() {
+                return 0L;
+            }
+
+            @Override
             public BigDecimal getKwh() {
                 return breakdown.stream().map(RateBreakdown::getKwh).reduce(BigDecimal.ZERO, BigDecimal::add);
             }

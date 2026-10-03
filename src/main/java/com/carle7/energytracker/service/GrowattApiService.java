@@ -422,6 +422,11 @@ public class GrowattApiService {
     // - `epvtoday` (today's cumulative PV generation, kWh - confirmed live; yes, lowercase
     //   unlike every other *Today field on this DTO family such as epv1Today/epv2Today, not a
     //   typo here).
+    // - `etoUserToday`/`etoGridToday` (today's cumulative grid import/export energy, kWh -
+    //   confirmed live, same "cumulative since local midnight" shape as epvtoday; used by
+    //   GrowattService.getGridEstimateByHalfHour to estimate a half-hour's grid import/export by
+    //   differencing consecutive points, the same approach validated against the real account
+    //   when building the one-off CSV exports this feature grew out of).
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class MixDataPointDto {
         public String time;
@@ -433,6 +438,8 @@ public class GrowattApiService {
         public Double pcharge1;
         public Double pdischarge1;
         public Double epvtoday;
+        public Double etoUserToday;
+        public Double etoGridToday;
     }
 
     // fetchMixData's return type: `points` is null only when there's no data at all (including a

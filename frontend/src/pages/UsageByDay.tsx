@@ -35,6 +35,7 @@ async function fetchHalfHourItems(mpan: string, fromDate: string, toDate: string
     costHappyHour: h.costHappyHour,
     intervalCount: h.intervalCount,
     missingIntervalCount: h.missingIntervalCount,
+    estimatedIntervalCount: h.estimatedIntervalCount,
   }))
 }
 

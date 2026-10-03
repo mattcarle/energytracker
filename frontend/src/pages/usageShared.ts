@@ -21,13 +21,18 @@ export interface MpanFigures {
   kwhHappyHour: number
   costHappyHour: number
   // Total half-hour intervals this figure is derived from, and how many of them are
-  // data-integrity-check placeholders (zero consumption, standing in for a half-hour Octopus
-  // never reported) rather than real readings - see intervalCount/missingIntervalCount on the
-  // API response. missingIntervalCount > 0 drives the table's "*" marker and its tooltip's "N
-  // out of M periods" wording; both are summed (not averaged) by addFigures/averageFigures, so
-  // a total or average always reports the true underlying counts, not a diluted fraction.
+  // data-integrity-check placeholders (standing in for a half-hour Octopus never reported)
+  // rather than real readings - see intervalCount/missingIntervalCount on the API response.
+  // missingIntervalCount > 0 drives the table's "*" marker and its tooltip's "N out of M
+  // periods" wording; both are summed (not averaged) by addFigures/averageFigures, so a total
+  // or average always reports the true underlying counts, not a diluted fraction.
   intervalCount: number
   missingIntervalCount: number
+  // Of missingIntervalCount's placeholders, how many carry a Growatt-derived grid import/export
+  // estimate rather than a flat zero (always <= missingIntervalCount - see the API's
+  // Usage.estimated). Drives the chart's "Estimated (Growatt)" hatch/legend, same treatment as
+  // missingIntervalCount otherwise.
+  estimatedIntervalCount: number
 }
 
 // One row of a usage-by-X table/chart, generic across granularities - `key` is a
@@ -57,6 +62,7 @@ export function emptyFigures(): MpanFigures {
     costHappyHour: 0,
     intervalCount: 0,
     missingIntervalCount: 0,
+    estimatedIntervalCount: 0,
   }
 }
 
@@ -78,6 +84,7 @@ export function addFigures(a: MpanFigures, b: MpanFigures): MpanFigures {
     costHappyHour: a.costHappyHour + b.costHappyHour,
     intervalCount: a.intervalCount + b.intervalCount,
     missingIntervalCount: a.missingIntervalCount + b.missingIntervalCount,
+    estimatedIntervalCount: a.estimatedIntervalCount + b.estimatedIntervalCount,
   }
 }
 
@@ -100,6 +107,7 @@ export function averageFigures(f: MpanFigures, count: number): MpanFigures {
     // AVG row's tooltip should still report the real totals behind it, not a fractional count.
     intervalCount: f.intervalCount,
     missingIntervalCount: f.missingIntervalCount,
+    estimatedIntervalCount: f.estimatedIntervalCount,
   }
 }
 
@@ -272,6 +280,7 @@ export interface RawPeriodItem {
   costHappyHour: number
   intervalCount: number
   missingIntervalCount: number
+  estimatedIntervalCount: number
 }
 
 export interface UsagePeriodConfig {
@@ -388,6 +397,7 @@ export function useUsagePeriodData(meterPoints: MeterPoint[] | null, config: Usa
               costHappyHour: item.costHappyHour * sign,
               intervalCount: item.intervalCount,
               missingIntervalCount: item.missingIntervalCount,
+              estimatedIntervalCount: item.estimatedIntervalCount,
             }
           }
 
@@ -396,7 +406,7 @@ export function useUsagePeriodData(meterPoints: MeterPoint[] | null, config: Usa
           for (const [key, amount] of stdChgByKey) {
             const row = rowFor(key)
             if (row.byMpan[mpan]) continue
-            row.byMpan[mpan] = { kwh: 0, avgRate: null, usageCost: 0, stdChg: amount, total: amount, kwhOffPeak: 0, costOffPeak: 0, kwhHappyHour: 0, costHappyHour: 0, intervalCount: 0, missingIntervalCount: 0 }
+            row.byMpan[mpan] = { kwh: 0, avgRate: null, usageCost: 0, stdChg: amount, total: amount, kwhOffPeak: 0, costOffPeak: 0, kwhHappyHour: 0, costHappyHour: 0, intervalCount: 0, missingIntervalCount: 0, estimatedIntervalCount: 0 }
           }
 
           // Standing charges are typically known in advance, but usage data can lag behind

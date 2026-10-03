@@ -25,24 +25,41 @@ public class Usage {
     private String mpan;
 
     // True for a placeholder row the data integrity check inserted to stand in for a half-hour
-    // Octopus never reported (consumption = 0), rather than a real reading. Recreated fresh on
-    // every check run - see DataIntegrityService - so it never lingers once real data arrives.
+    // Octopus never reported, rather than a real reading. Recreated fresh on every check run -
+    // see DataIntegrityService - so it never lingers once real data arrives. Consumption is 0 for
+    // a plain placeholder, or a Growatt-derived estimate when estimated=true below.
     @Column(name = "missing", nullable = false)
     private boolean missing;
+
+    // True when this placeholder's consumption is a Growatt-derived grid import/export estimate
+    // rather than a flat zero - always paired with missing=true (an estimated row is still a
+    // placeholder, not a real Octopus reading). Kept as its own flag rather than folding into
+    // missing, so every existing "missing" reader (the data integrity report,
+    // missingIntervalCount) keeps meaning "not a real Octopus reading" unchanged, while callers
+    // that care can separately tell a zero placeholder apart from an estimated one - see
+    // DataIntegrityService.fillMissingUsage.
+    @Column(name = "estimated", nullable = false)
+    private boolean estimated;
 
     public Usage() {}
 
     public Usage(LocalDateTime intervalFrom, LocalDateTime intervalTo, BigDecimal consumption, String mpan) {
-        this(intervalFrom, intervalTo, consumption, mpan, false);
+        this(intervalFrom, intervalTo, consumption, mpan, false, false);
     }
 
     public Usage(LocalDateTime intervalFrom, LocalDateTime intervalTo, BigDecimal consumption, String mpan,
                  boolean missing) {
+        this(intervalFrom, intervalTo, consumption, mpan, missing, false);
+    }
+
+    public Usage(LocalDateTime intervalFrom, LocalDateTime intervalTo, BigDecimal consumption, String mpan,
+                 boolean missing, boolean estimated) {
         this.intervalFrom = intervalFrom;
         this.intervalTo = intervalTo;
         this.consumption = consumption;
         this.mpan = mpan;
         this.missing = missing;
+        this.estimated = estimated;
     }
 
     public Long getId() {
@@ -91,5 +108,13 @@ public class Usage {
 
     public void setMissing(boolean missing) {
         this.missing = missing;
+    }
+
+    public boolean isEstimated() {
+        return estimated;
+    }
+
+    public void setEstimated(boolean estimated) {
+        this.estimated = estimated;
     }
 }

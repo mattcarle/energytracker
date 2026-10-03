@@ -279,6 +279,18 @@
   font-weight: 600;
 }
 
+/* Italic rather than the "missing" grey - an estimated figure is a real (if provisional) number
+   from Growatt, not an unknown one, so it shouldn't read as alarming as a flat-zero placeholder. */
+.usage-page__estimated-cell {
+  font-style: italic;
+  cursor: help;
+}
+
+.usage-page__estimated-legend-highlight {
+  font-style: italic;
+  font-weight: 600;
+}
+
 .usage-page__table {
   width: max-content;
   min-width: 100%;

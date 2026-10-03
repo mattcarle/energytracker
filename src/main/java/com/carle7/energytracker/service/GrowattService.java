@@ -6,6 +6,7 @@ import com.carle7.energytracker.model.SolarGeneration;
 import com.carle7.energytracker.repository.SolarDateRangeProjection;
 import com.carle7.energytracker.repository.SolarGenerationRepository;
 import com.carle7.energytracker.service.GrowattApiService.EnergyPointDto;
+import com.carle7.energytracker.service.GrowattApiService.MixDataPointDto;
 import com.carle7.energytracker.service.GrowattApiService.PlantDataDto;
 import com.carle7.energytracker.service.GrowattApiService.PlantDto;
 import org.slf4j.Logger;
@@ -16,7 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -215,6 +221,69 @@ public class GrowattService {
         }
         return result;
     }
+
+    private static final DateTimeFormatter MIX_DATA_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    // Estimates grid import/export for every half-hour of `date` that has at least one mix_data
+    // reading, by differencing consecutive points' etoUserToday/etoGridToday (cumulative kWh
+    // since local midnight, same "resets at midnight" shape as epvtoday) - the same approach
+    // validated against the live account while building this feature's precursor, a one-off CSV
+    // export of a day's grid import/export. A delta is attributed to the half-hour of the later
+    // point's own timestamp (already in growattConfig's time zone, the same zone
+    // Usage.intervalFrom is stored in - no conversion needed), and a negative delta (seen live
+    // only after a device restart mid-day resets the cumulative counter) is clamped to zero
+    // rather than producing a bogus negative estimate.
+    //
+    // Returns an empty map (never null) when Growatt isn't configured, `date` predates the
+    // plant's install date, or the mix_data call fails - DataIntegrityService.fillMissingUsage
+    // falls back to a zero/missing placeholder in all of those cases, the same as when this
+    // simply has no reading for a given half-hour.
+    public Map<LocalTime, GridEstimate> getGridEstimateByHalfHour(LocalDate date) {
+        if (!growattCredentialsService.hasCredentials()) {
+            return Map.of();
+        }
+        GrowattCredentials credentials = growattCredentialsService.getCredentials();
+        LocalDate installDate = credentials.getInstallDate();
+        if (installDate != null && date.isBefore(installDate)) {
+            return Map.of();
+        }
+
+        GrowattApiService.MixDataResult result = getLivePowerCurve(date);
+        if (result.points == null || result.points.isEmpty()) {
+            return Map.of();
+        }
+
+        List<MixDataPointDto> points = new ArrayList<>(result.points);
+        points.sort(Comparator.comparing(p -> p.time));
+
+        Map<LocalTime, GridEstimate> estimates = new LinkedHashMap<>();
+        double prevImport = 0;
+        double prevExport = 0;
+        boolean first = true;
+        for (MixDataPointDto point : points) {
+            if (point.time == null || point.etoUserToday == null || point.etoGridToday == null) {
+                continue;
+            }
+            double importDelta = Math.max(0, first ? point.etoUserToday : point.etoUserToday - prevImport);
+            double exportDelta = Math.max(0, first ? point.etoGridToday : point.etoGridToday - prevExport);
+            prevImport = point.etoUserToday;
+            prevExport = point.etoGridToday;
+            first = false;
+
+            LocalTime slot = halfHourSlot(LocalDateTime.parse(point.time, MIX_DATA_TIME_FORMAT).toLocalTime());
+            GridEstimate existing = estimates.get(slot);
+            BigDecimal importKwh = BigDecimal.valueOf(importDelta).add(existing != null ? existing.importKwh() : BigDecimal.ZERO);
+            BigDecimal exportKwh = BigDecimal.valueOf(exportDelta).add(existing != null ? existing.exportKwh() : BigDecimal.ZERO);
+            estimates.put(slot, new GridEstimate(importKwh, exportKwh));
+        }
+        return estimates;
+    }
+
+    private static LocalTime halfHourSlot(LocalTime time) {
+        return LocalTime.of(time.getHour(), time.getMinute() < 30 ? 0 : 30);
+    }
+
+    public record GridEstimate(BigDecimal importKwh, BigDecimal exportKwh) {}
 
     public PlantDataDto getLiveStatus() {
         String plantId = growattCredentialsService.getCredentials().getPlantId();

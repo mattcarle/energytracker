@@ -89,16 +89,35 @@ interface UsagePeriodViewProps {
 }
 
 // Flags a Usage (kWh) table cell whose figure includes at least one data-integrity-check
-// placeholder interval (see MpanFigures.missingIntervalCount) by rendering it in red, explained
-// by the legend below the table - so a period reading 0 kWh because nothing was recorded reads
-// differently from one that's genuinely zero usage. The title attribute (a native tooltip, not
-// a custom-built one - nothing else in this app needs richer hover UI) covers the whole figure.
-function KwhCell({ kwh, intervalCount, missingIntervalCount }: { kwh: number; intervalCount: number; missingIntervalCount: number }): ReactNode {
+// placeholder interval (see MpanFigures.missingIntervalCount) by rendering it in grey (or, when
+// every placeholder in the cell is Growatt-backed rather than a flat zero - estimatedIntervalCount
+// === missingIntervalCount - in the "estimated" style instead), explained by the legend below the
+// table - so a period reading 0 kWh because nothing was recorded reads differently from one
+// that's genuinely zero usage, and an estimated figure reads differently from a frankly-unknown
+// one. The title attribute (a native tooltip, not a custom-built one - nothing else in this app
+// needs richer hover UI) covers the whole figure.
+function KwhCell({
+  kwh,
+  intervalCount,
+  missingIntervalCount,
+  estimatedIntervalCount,
+}: {
+  kwh: number
+  intervalCount: number
+  missingIntervalCount: number
+  estimatedIntervalCount: number
+}): ReactNode {
   if (missingIntervalCount <= 0) return formatKwh(kwh)
+  const fullyEstimated = estimatedIntervalCount >= missingIntervalCount
+  const title = fullyEstimated
+    ? `Estimated from Growatt for ${estimatedIntervalCount} out of ${intervalCount} periods`
+    : estimatedIntervalCount > 0
+      ? `Data missing for ${missingIntervalCount} out of ${intervalCount} periods (${estimatedIntervalCount} estimated from Growatt)`
+      : `Data missing for ${missingIntervalCount} out of ${intervalCount} periods`
   return (
     <span
-      className="usage-page__missing-cell"
-      title={`Data missing for ${missingIntervalCount} out of ${intervalCount} periods`}
+      className={fullyEstimated ? 'usage-page__estimated-cell' : 'usage-page__missing-cell'}
+      title={title}
     >
       {formatKwh(kwh)}
     </span>
@@ -253,6 +272,13 @@ export default function UsagePeriodView({
     ? Array.from(totalsByMpan.values()).some((f) => f.missingIntervalCount > 0)
     : false
 
+  // Same idea, for the separate "estimated" legend line - shown whenever any MPAN's total has at
+  // least one Growatt-backed placeholder, independent of tableHasMissing (a table with only
+  // estimated - no flat-zero - placeholders shows this line but not the "missing" one).
+  const tableHasEstimated = totalsByMpan
+    ? Array.from(totalsByMpan.values()).some((f) => f.estimatedIntervalCount > 0)
+    : false
+
   // Same figure as the table's TOTAL row/column - "cost" here means usage cost + standing
   // charge, matching what the chart's stacked "Cost (£)" bars actually add up to.
   const chartTotal = useMemo(() => {
@@ -301,19 +327,21 @@ export default function UsagePeriodView({
 
   function grandTotal(
     byMpan: Record<string, MpanFigures>,
-  ): { kwh: number; total: number; intervalCount: number; missingIntervalCount: number } {
+  ): { kwh: number; total: number; intervalCount: number; missingIntervalCount: number; estimatedIntervalCount: number } {
     let kwh = 0
     let total = 0
     let intervalCount = 0
     let missingIntervalCount = 0
+    let estimatedIntervalCount = 0
     for (const mp of includedMeterPoints) {
       const figures = byMpan[mp.mpan] ?? emptyFigures()
       kwh += figures.kwh
       total += figures.total
       intervalCount += figures.intervalCount
       missingIntervalCount += figures.missingIntervalCount
+      estimatedIntervalCount += figures.estimatedIntervalCount
     }
-    return { kwh, total, intervalCount, missingIntervalCount }
+    return { kwh, total, intervalCount, missingIntervalCount, estimatedIntervalCount }
   }
 
   // Groups the currently-selected MPANs (the same checkbox filter the chart/table use) into
@@ -916,7 +944,7 @@ export default function UsagePeriodView({
                       const f = row.byMpan[mp.mpan] ?? emptyFigures()
                       return (
                         <Fragment key={mp.mpan}>
-                          <td className="usage-page__group-start"><KwhCell kwh={f.kwh} intervalCount={f.intervalCount} missingIntervalCount={f.missingIntervalCount} /></td>
+                          <td className="usage-page__group-start"><KwhCell kwh={f.kwh} intervalCount={f.intervalCount} missingIntervalCount={f.missingIntervalCount} estimatedIntervalCount={f.estimatedIntervalCount} /></td>
                           {offPeakAvailableByMpan?.get(mp.mpan) && <td>{formatPercent(offPeakPct(f))}</td>}
                           <td>{formatRate(f.avgRate)}</td>
                           <td>{formatCost(f.usageCost)}</td>
@@ -925,7 +953,7 @@ export default function UsagePeriodView({
                         </Fragment>
                       )
                     })}
-                    <td className="usage-page__group-start"><KwhCell kwh={total.kwh} intervalCount={total.intervalCount} missingIntervalCount={total.missingIntervalCount} /></td>
+                    <td className="usage-page__group-start"><KwhCell kwh={total.kwh} intervalCount={total.intervalCount} missingIntervalCount={total.missingIntervalCount} estimatedIntervalCount={total.estimatedIntervalCount} /></td>
                     <td>{formatCost(total.total)}</td>
                   </tr>
                 )
@@ -941,7 +969,7 @@ export default function UsagePeriodView({
                     const f = totalsByMpan.get(mp.mpan) ?? emptyFigures()
                     return (
                       <Fragment key={mp.mpan}>
-                        <td className="usage-page__group-start"><KwhCell kwh={f.kwh} intervalCount={f.intervalCount} missingIntervalCount={f.missingIntervalCount} /></td>
+                        <td className="usage-page__group-start"><KwhCell kwh={f.kwh} intervalCount={f.intervalCount} missingIntervalCount={f.missingIntervalCount} estimatedIntervalCount={f.estimatedIntervalCount} /></td>
                         {/* Off Peak (%) and Avg Rate are ratios, not summable totals - the AVG
                             row below already shows them, so leave these blank rather than repeat. */}
                         {offPeakAvailableByMpan?.get(mp.mpan) && <td>&nbsp;</td>}
@@ -958,7 +986,7 @@ export default function UsagePeriodView({
                     const total = grandTotal(byMpan)
                     return (
                       <>
-                        <td className="usage-page__group-start"><KwhCell kwh={total.kwh} intervalCount={total.intervalCount} missingIntervalCount={total.missingIntervalCount} /></td>
+                        <td className="usage-page__group-start"><KwhCell kwh={total.kwh} intervalCount={total.intervalCount} missingIntervalCount={total.missingIntervalCount} estimatedIntervalCount={total.estimatedIntervalCount} /></td>
                         <td>{formatCost(total.total)}</td>
                       </>
                     )
@@ -972,7 +1000,7 @@ export default function UsagePeriodView({
                     const f = averageFigures(totalsByMpan.get(mp.mpan) ?? emptyFigures(), periodsWithData(mp.mpan))
                     return (
                       <Fragment key={mp.mpan}>
-                        <td className="usage-page__group-start"><KwhCell kwh={f.kwh} intervalCount={f.intervalCount} missingIntervalCount={f.missingIntervalCount} /></td>
+                        <td className="usage-page__group-start"><KwhCell kwh={f.kwh} intervalCount={f.intervalCount} missingIntervalCount={f.missingIntervalCount} estimatedIntervalCount={f.estimatedIntervalCount} /></td>
                         {offPeakAvailableByMpan?.get(mp.mpan) && <td>{formatPercent(offPeakPct(f))}</td>}
                         <td>{formatRate(f.avgRate)}</td>
                         <td>{formatCost(f.usageCost)}</td>
@@ -988,17 +1016,19 @@ export default function UsagePeriodView({
                     let total = 0
                     let intervalCount = 0
                     let missingIntervalCount = 0
+                    let estimatedIntervalCount = 0
                     for (const mp of includedMeterPoints) {
                       const f = averageFigures(totalsByMpan.get(mp.mpan) ?? emptyFigures(), periodsWithData(mp.mpan))
                       kwh += f.kwh
                       total += f.total
                       intervalCount += f.intervalCount
                       missingIntervalCount += f.missingIntervalCount
+                      estimatedIntervalCount += f.estimatedIntervalCount
                     }
                     return (
                       <>
                         <td className="usage-page__group-start">
-                          <KwhCell kwh={kwh} intervalCount={intervalCount} missingIntervalCount={missingIntervalCount} />
+                          <KwhCell kwh={kwh} intervalCount={intervalCount} missingIntervalCount={missingIntervalCount} estimatedIntervalCount={estimatedIntervalCount} />
                         </td>
                         <td>{formatCost(total)}</td>
                       </>
@@ -1013,6 +1043,12 @@ export default function UsagePeriodView({
           <p className="usage-page__missing-legend">
             Periods with missing data are shown in{' '}
             <span className="usage-page__missing-legend-highlight">GREY</span>
+          </p>
+        )}
+        {tableHasEstimated && (
+          <p className="usage-page__missing-legend">
+            Periods estimated from Growatt (Octopus data not yet available) are shown in{' '}
+            <span className="usage-page__estimated-legend-highlight">ITALIC</span>
           </p>
         )}
         </>

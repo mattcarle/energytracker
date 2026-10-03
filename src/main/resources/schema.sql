@@ -33,13 +33,22 @@ CREATE TABLE IF NOT EXISTS USAGE (
     interval_to TIMESTAMP NOT NULL,
     consumption DECIMAL(10, 4) NOT NULL,
     mpan VARCHAR(255) NOT NULL,
-    missing BOOLEAN NOT NULL DEFAULT FALSE
+    missing BOOLEAN NOT NULL DEFAULT FALSE,
+    estimated BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 -- Added after USAGE already shipped - ADD COLUMN IF NOT EXISTS keeps this idempotent for
 -- databases created before "missing" existed (schema.sql runs on every startup, ddl-auto is
 -- validate-only so this is the only thing that brings an existing table's schema forward).
 ALTER TABLE USAGE ADD COLUMN IF NOT EXISTS missing BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Same idempotent-migration reasoning as "missing" above. True for a placeholder row backed by a
+-- Growatt-derived grid import/export estimate rather than a genuine Octopus reading OR a
+-- zero-consumption "we have no idea" placeholder - always paired with missing=true (an estimated
+-- row is still a placeholder, not a real Octopus reading), but kept as its own column rather than
+-- a 3-way enum so existing "missing" readers (the data integrity report, missingIntervalCount)
+-- don't need to change to keep meaning "this isn't a real reading".
+ALTER TABLE USAGE ADD COLUMN IF NOT EXISTS estimated BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS STANDING_CHARGE (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,

@@ -28,6 +28,12 @@ public interface UsageAggregateProjection {
     // that's simply missing data.
     Long getMissingIntervalCount();
 
+    // Of getMissingIntervalCount()'s placeholders, how many carry a Growatt-derived grid
+    // import/export estimate rather than a flat zero (always <= getMissingIntervalCount() - see
+    // Usage.estimated). Lets callers show "estimated" rather than "missing data" for a period
+    // Growatt could stand in for.
+    Long getEstimatedIntervalCount();
+
     BigDecimal getKwh();
 
     BigDecimal getCost();
