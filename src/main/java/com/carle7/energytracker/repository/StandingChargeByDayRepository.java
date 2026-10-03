@@ -12,13 +12,20 @@ import java.util.List;
 @Repository
 public interface StandingChargeByDayRepository extends JpaRepository<StandingChargeByDay, Long> {
 
+    // Inside a vat_override window (import electricity only - see UsageRepositoryImpl's
+    // VAT_OVERRIDE_JOIN, which this mirrors) the charge is value_exc_vat plus the override's VAT
+    // percentage instead of Octopus's value_inc_vat.
     @Query(value = """
             SELECT CAST(z.local_time AS DATE) AS chargeDate,
-                   SUM(sc.value_inc_vat) / 100 AS amount
+                   SUM(CASE WHEN v.id IS NOT NULL THEN sc.value_exc_vat * (1 + v.vat_rate / 100)
+                            ELSE sc.value_inc_vat END) / 100 AS amount
             FROM meter_point mp
                      JOIN agreement a ON mp.id = a.meter_point_id
                      JOIN standing_charge_by_day sc ON sc.agreement_id = a.id
                      JOIN utc_to_local z ON sc.valid_from = z.utc_time
+                     LEFT JOIN vat_override v ON CAST(z.local_time AS DATE) >= v.valid_from
+                          AND (v.valid_to IS NULL OR CAST(z.local_time AS DATE) <= v.valid_to)
+                          AND mp.meter_type = 'ELEC' AND mp.is_export = FALSE
             WHERE mp.mpan = :mpan
               AND z.local_time >= :fromDate
               AND z.local_time < :toDate

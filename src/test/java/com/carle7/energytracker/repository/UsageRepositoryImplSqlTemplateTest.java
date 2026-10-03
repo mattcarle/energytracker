@@ -35,7 +35,7 @@ class UsageRepositoryImplSqlTemplateTest {
             assertThat(sql).contains("JOIN unit_rate_by_half_hour r ON r.valid_from = z.utc_time AND r.agreement_id = a.id");
             assertThat(sql).contains("LEFT JOIN happy_hour hh ON z.local_time >= hh.valid_from AND z.local_time < hh.valid_to");
             assertThat(sql).contains(HAPPY_HOUR_IMPORT_ONLY);
-            assertThat(sql).contains("COALESCE(hh.rate * 100, r.value_inc_vat)");
+            assertThat(sql).contains("COALESCE(hh.rate * 100, " + UsageRepositoryImpl.EFFECTIVE_RATE + ")");
             assertThat(sql).contains("SUM(CASE WHEN u.missing THEN 1 ELSE 0 END) AS missingIntervalCount");
             assertThat(sql).contains("SUM(CASE WHEN u.estimated THEN 1 ELSE 0 END) AS estimatedIntervalCount");
             assertThat(sql).contains("AND z.local_time >= :fromDate");
@@ -50,7 +50,7 @@ class UsageRepositoryImplSqlTemplateTest {
             String sql = UsageRepositoryImpl.BREAKDOWN_TEMPLATE.formatted(granularity.sqlExpression());
 
             assertThat(sql).contains(granularity.sqlExpression() + " AS period");
-            assertThat(sql).contains("GROUP BY mp.mpan, " + granularity.sqlExpression() + ", r.rate_type, r.value_inc_vat");
+            assertThat(sql).contains("GROUP BY mp.mpan, " + granularity.sqlExpression() + ", r.rate_type, r.value_inc_vat, r.value_exc_vat, v.vat_rate");
             assertThat(sql).contains("ORDER BY " + granularity.sqlExpression());
             assertThat(sql).contains("JOIN unit_rate_by_half_hour r ON r.agreement_id = a.id");
             assertThat(sql).contains("JOIN utc_to_local z ON r.valid_from = z.utc_time");
@@ -58,7 +58,7 @@ class UsageRepositoryImplSqlTemplateTest {
             assertThat(sql).contains("LEFT JOIN happy_hour hh ON z.local_time >= hh.valid_from AND z.local_time < hh.valid_to");
             assertThat(sql).contains(HAPPY_HOUR_IMPORT_ONLY);
             assertThat(sql).contains("CASE WHEN hh.id IS NOT NULL THEN 'HAPPY_HOUR' ELSE r.rate_type END AS rateType");
-            assertThat(sql).contains("COALESCE(hh.rate * 100, r.value_inc_vat) AS rate");
+            assertThat(sql).contains("COALESCE(hh.rate * 100, " + UsageRepositoryImpl.EFFECTIVE_RATE + ") AS rate");
             assertThat(sql).contains("AND z.local_time >= :intervalFrom");
             assertThat(sql).contains("AND z.local_time < :intervalTo");
             assertThat(sql).doesNotContain("payment_method");

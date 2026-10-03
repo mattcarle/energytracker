@@ -187,7 +187,24 @@ CREATE TABLE IF NOT EXISTS HAPPY_HOUR (
     CHECK (valid_to > valid_from)
 );
 
+-- Periods where electricity import is still liable for VAT, entered manually via the Manage
+-- Octopus Data page. From 1 Oct 2026 Octopus reports value_inc_vat == value_exc_vat for
+-- electricity, with nothing to say usage before then was VAT-able - so within an override the
+-- cost is value_exc_vat * (1 + vat_rate / 100) instead of value_inc_vat (see UsageRepositoryImpl
+-- and StandingChargeByDayRepository). valid_to is inclusive and null means open-ended; both are
+-- local dates. vat_rate is a percentage (e.g. 5 for 5%). Non-overlap between rows is enforced at
+-- the application layer (VatOverrideController), so a day's rate is never ambiguous.
+CREATE TABLE IF NOT EXISTS VAT_OVERRIDE (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    valid_from DATE NOT NULL,
+    valid_to DATE,
+    vat_rate DECIMAL(6, 3) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CHECK (valid_to IS NULL OR valid_to >= valid_from)
+);
+
 CREATE INDEX IF NOT EXISTS idx_agreement_tariff_code ON AGREEMENT(tariff_code);
+CREATE INDEX IF NOT EXISTS idx_vat_override_valid_from ON VAT_OVERRIDE(valid_from);
 CREATE INDEX IF NOT EXISTS idx_happy_hour_valid_from ON HAPPY_HOUR(valid_from);
 CREATE INDEX IF NOT EXISTS idx_solar_generation_date ON SOLAR_GENERATION(generation_date);
 CREATE INDEX IF NOT EXISTS idx_day_and_night_tariff_tariff_code ON DAY_AND_NIGHT_TARIFF(tariff_code);

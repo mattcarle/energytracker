@@ -23,6 +23,24 @@ import java.util.List;
 // .setParameterList(...) instead of the standard JPA Query.setParameter(...).
 public class UsageRepositoryImpl implements UsageRepositoryCustom {
 
+    // The pence-per-kWh unit rate for a half-hour, before any happy-hour override. Outside a
+    // vat_override window it is Octopus's value_inc_vat; inside one it is value_exc_vat plus the
+    // override's VAT percentage - from 1 Oct 2026 Octopus reports value_inc_vat == value_exc_vat
+    // for electricity, so usage before then would otherwise be under-costed (see VAT_OVERRIDE in
+    // schema.sql). Substituted for {{RATE}} in the templates below; package-private so
+    // UsageRepositoryImplSqlTemplateTest can assert against it.
+    static final String EFFECTIVE_RATE =
+            "CASE WHEN v.id IS NOT NULL THEN r.value_exc_vat * (1 + v.vat_rate / 100) ELSE r.value_inc_vat END";
+
+    // Matched on the local date of the half-hour, valid_to inclusive and null meaning open-ended.
+    // VatOverrideController rejects overlapping rows at write time, so this can never match more
+    // than one row. VAT only dropped on electricity, and export is never charged VAT, so - like
+    // happy hours - the join is restricted to import electricity. Substituted for {{VAT_JOIN}}.
+    static final String VAT_OVERRIDE_JOIN = """
+                     LEFT JOIN vat_override v ON CAST(z.local_time AS DATE) >= v.valid_from
+                          AND (v.valid_to IS NULL OR CAST(z.local_time AS DATE) <= v.valid_to)
+                          AND mp.meter_type = 'ELEC' AND mp.is_export = FALSE""";
+
     // Every occurrence of %1$s is the same date-truncation expression - repeated once for the
     // SELECT alias, once for GROUP BY, once for ORDER BY, exactly as the queries this replaces
     // did. FROM/JOIN/WHERE text is unchanged from those queries so the generated SQL is the
@@ -30,7 +48,7 @@ public class UsageRepositoryImpl implements UsageRepositoryCustom {
     // Package-private (not private) so UsageRepositoryImplSqlTemplateTest can assert the
     // formatted SQL text directly.
     // hh (HAPPY_HOUR) is LEFT JOINed against z.local_time, the same local-time column already
-    // used for every other boundary check here - COALESCE(hh.rate * 100, r.value_inc_vat) prefers
+    // used for every other boundary check here - COALESCE(hh.rate * 100, <effective rate>) prefers
     // the happy-hour rate (stored in £, so *100 puts it on the same pence scale as
     // value_inc_vat) whenever the half-hour falls in one, falling back to the ordinary unit rate
     // otherwise. HappyHourController rejects overlapping rows at write time, so this join can
@@ -48,8 +66,8 @@ public class UsageRepositoryImpl implements UsageRepositoryCustom {
                    SUM(CASE WHEN u.missing THEN 1 ELSE 0 END) AS missingIntervalCount,
                    SUM(CASE WHEN u.estimated THEN 1 ELSE 0 END) AS estimatedIntervalCount,
                    SUM(u.consumption) AS kwh,
-                   SUM(u.consumption * COALESCE(hh.rate * 100, r.value_inc_vat) / 100) AS cost,
-                   SUM(u.consumption * COALESCE(hh.rate * 100, r.value_inc_vat) / 100) / NULLIF(SUM(u.consumption), 0) AS avgRate
+                   SUM(u.consumption * COALESCE(hh.rate * 100, {{RATE}}) / 100) AS cost,
+                   SUM(u.consumption * COALESCE(hh.rate * 100, {{RATE}}) / 100) / NULLIF(SUM(u.consumption), 0) AS avgRate
             FROM meter_point mp
                      JOIN agreement a ON mp.id = a.meter_point_id
                      JOIN usage u ON mp.mpan = u.mpan
@@ -57,13 +75,14 @@ public class UsageRepositoryImpl implements UsageRepositoryCustom {
                      JOIN unit_rate_by_half_hour r ON r.valid_from = z.utc_time AND r.agreement_id = a.id
                      LEFT JOIN happy_hour hh ON z.local_time >= hh.valid_from AND z.local_time < hh.valid_to
                           AND mp.meter_type = 'ELEC' AND mp.is_export = FALSE
+            {{VAT_JOIN}}
             WHERE mp.mpan = :mpan
               AND z.local_time >= :fromDate
               AND z.local_time < :toDate
               AND r.payment_method IN (:paymentMethods)
             GROUP BY mp.mpan, mp.meter_type, mp.is_export, %1$s
             ORDER BY %1$s
-            """;
+            """.replace("{{RATE}}", EFFECTIVE_RATE).replace("{{VAT_JOIN}}", VAT_OVERRIDE_JOIN);
 
     // Driven from unit_rate_by_half_hour (via utc_to_local) rather than usage, with usage
     // LEFT JOINed in - so a half-hour with a rate but no recorded consumption (e.g. today's
@@ -76,7 +95,7 @@ public class UsageRepositoryImpl implements UsageRepositoryCustom {
             SELECT mp.mpan AS mpan,
                    %1$s AS period,
                    CASE WHEN hh.id IS NOT NULL THEN 'HAPPY_HOUR' ELSE r.rate_type END AS rateType,
-                   COALESCE(hh.rate * 100, r.value_inc_vat) AS rate,
+                   COALESCE(hh.rate * 100, {{RATE}}) AS rate,
                    COALESCE(SUM(u.consumption), 0) AS kwh
             FROM meter_point mp
                      JOIN agreement a ON mp.id = a.meter_point_id
@@ -85,12 +104,13 @@ public class UsageRepositoryImpl implements UsageRepositoryCustom {
                      LEFT JOIN usage u ON u.mpan = mp.mpan AND u.interval_from = z.local_time
                      LEFT JOIN happy_hour hh ON z.local_time >= hh.valid_from AND z.local_time < hh.valid_to
                           AND mp.meter_type = 'ELEC' AND mp.is_export = FALSE
+            {{VAT_JOIN}}
             WHERE mp.mpan = :mpan
               AND z.local_time >= :intervalFrom
               AND z.local_time < :intervalTo
-            GROUP BY mp.mpan, %1$s, r.rate_type, r.value_inc_vat, hh.id, hh.rate
+            GROUP BY mp.mpan, %1$s, r.rate_type, r.value_inc_vat, r.value_exc_vat, v.vat_rate, hh.id, hh.rate
             ORDER BY %1$s
-            """;
+            """.replace("{{RATE}}", EFFECTIVE_RATE).replace("{{VAT_JOIN}}", VAT_OVERRIDE_JOIN);
 
     // INNER (not LEFT) JOINed to happy_hour, unlike the two templates above - only half-hours
     // that actually fell in a happy hour window contribute here. moneySaved is the ordinary
@@ -99,7 +119,7 @@ public class UsageRepositoryImpl implements UsageRepositoryCustom {
     // without the discount, minus what it actually cost.
     static final String HAPPY_HOUR_SAVINGS_TEMPLATE = """
             SELECT COALESCE(SUM(u.consumption), 0) AS kwh,
-                   COALESCE(SUM(u.consumption * (r.value_inc_vat - hh.rate * 100) / 100), 0) AS moneySaved
+                   COALESCE(SUM(u.consumption * ({{RATE}} - hh.rate * 100) / 100), 0) AS moneySaved
             FROM meter_point mp
                      JOIN agreement a ON mp.id = a.meter_point_id
                      JOIN usage u ON mp.mpan = u.mpan
@@ -107,11 +127,12 @@ public class UsageRepositoryImpl implements UsageRepositoryCustom {
                      JOIN unit_rate_by_half_hour r ON r.valid_from = z.utc_time AND r.agreement_id = a.id
                      JOIN happy_hour hh ON z.local_time >= hh.valid_from AND z.local_time < hh.valid_to
                           AND mp.meter_type = 'ELEC' AND mp.is_export = FALSE
+            {{VAT_JOIN}}
             WHERE mp.mpan = :mpan
               AND z.local_time >= :fromDate
               AND z.local_time < :toDate
               AND r.payment_method IN (:paymentMethods)
-            """;
+            """.replace("{{RATE}}", EFFECTIVE_RATE).replace("{{VAT_JOIN}}", VAT_OVERRIDE_JOIN);
 
     private final EntityManager entityManager;
 

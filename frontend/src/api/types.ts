@@ -321,3 +321,12 @@ export interface HappyHourSavings {
   // What that usage would have cost at the ordinary unit rate, minus what it actually cost.
   moneySaved: number
 }
+
+export interface VatOverride {
+  id: number
+  // Local dates ("YYYY-MM-DD"); validTo is inclusive and null means open-ended.
+  validFrom: string
+  validTo: string | null
+  // A percentage, e.g. 5 for 5%.
+  vatRate: number
+}

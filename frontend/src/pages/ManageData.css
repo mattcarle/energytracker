@@ -156,7 +156,8 @@
   color: var(--text-h);
 }
 
-.happy-hour-table {
+.happy-hour-table,
+.vat-override-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 14px;
@@ -164,29 +165,35 @@
 }
 
 .happy-hour-table th,
-.happy-hour-table td {
+.vat-override-table th,
+.happy-hour-table td,
+.vat-override-table td {
   text-align: left;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
 }
 
-.happy-hour-table th {
+.happy-hour-table th,
+.vat-override-table th {
   color: var(--text);
   font-weight: 600;
 }
 
-.happy-hour-table td {
+.happy-hour-table td,
+.vat-override-table td {
   color: var(--text-h);
 }
 
-.happy-hour-form {
+.happy-hour-form,
+.vat-override-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 16px;
 }
 
-.happy-hour-form__field {
+.happy-hour-form__field,
+.vat-override-form__field {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -194,7 +201,8 @@
   color: var(--text);
 }
 
-.happy-hour-form__field input {
+.happy-hour-form__field input,
+.vat-override-form__field input {
   font: inherit;
   font-size: 15px;
   padding: 8px 10px;
@@ -204,7 +212,8 @@
   color: var(--text-h);
 }
 
-.happy-hour-form button {
+.happy-hour-form button,
+.vat-override-form button {
   font: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -216,7 +225,8 @@
   cursor: pointer;
 }
 
-.happy-hour-form button:disabled {
+.happy-hour-form button:disabled,
+.vat-override-form button:disabled {
   opacity: 0.6;
   cursor: default;
 }

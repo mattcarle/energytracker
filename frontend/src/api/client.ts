@@ -24,6 +24,7 @@ import type {
   UsageDateRange,
   UsageLoadResult,
   UserRole,
+  VatOverride,
 } from './types'
 
 export class ApiError extends Error {
@@ -172,6 +173,21 @@ export function createHappyHour(validFrom: string, validTo: string, rate: number
 
 export function deleteHappyHour(id: number): Promise<void> {
   return request(`/api/happy-hours/${id}`, { method: 'DELETE' })
+}
+
+export function getVatOverrides(): Promise<VatOverride[]> {
+  return getJson('/api/vat-overrides')
+}
+
+export function createVatOverride(validFrom: string, validTo: string | null, vatRate: number): Promise<VatOverride> {
+  return request('/api/vat-overrides', {
+    method: 'POST',
+    body: JSON.stringify({ validFrom, validTo, vatRate }),
+  })
+}
+
+export function deleteVatOverride(id: number): Promise<void> {
+  return request(`/api/vat-overrides/${id}`, { method: 'DELETE' })
 }
 
 export function getStandingChargesByDay(

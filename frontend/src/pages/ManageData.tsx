@@ -3,14 +3,17 @@ import {
   checkDataIntegrity,
   createDayAndNightTariff,
   createHappyHour,
+  createVatOverride,
   deleteDayAndNightTariff,
   deleteHappyHour,
+  deleteVatOverride,
   getAgreements,
   getDayAndNightTariffStatus,
   getHappyHours,
   getMeterPoints,
   getMeters,
   getUsageDateRanges,
+  getVatOverrides,
   loadAccountData,
   loadUsageData,
   updateDayAndNightTariff,
@@ -25,6 +28,7 @@ import type {
   MeterPoint,
   UsageDateRange,
   UsageLoadResult,
+  VatOverride,
 } from '../api/types'
 import DataIntegrityReportView from '../components/DataIntegrityReportView'
 import Modal from '../components/Modal'
@@ -85,6 +89,21 @@ function formatDateTime(value: string): string {
   })
 }
 
+// VAT override dates are plain "YYYY-MM-DD" local dates - parsed by hand rather than via
+// new Date(value), which would read them as UTC midnight and can show the previous day.
+function formatLocalDate(value: string): string {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, month - 1, day).toLocaleDateString()
+}
+
+interface NewVatOverride {
+  validFrom: string
+  validTo: string
+  vatRate: string
+}
+
+const EMPTY_VAT_OVERRIDE: NewVatOverride = { validFrom: '', validTo: '', vatRate: '' }
+
 interface NewHappyHour {
   validFrom: string
   validTo: string
@@ -128,6 +147,12 @@ export default function ManageData({ onTariffStatusChange }: ManageDataProps) {
   const [deletingHappyHourId, setDeletingHappyHourId] = useState<number | null>(null)
   const [happyHourActionError, setHappyHourActionError] = useState<string | null>(null)
 
+  const [vatOverrides, setVatOverrides] = useState<VatOverride[] | null>(null)
+  const [newVatOverride, setNewVatOverride] = useState<NewVatOverride>(EMPTY_VAT_OVERRIDE)
+  const [addingVatOverride, setAddingVatOverride] = useState(false)
+  const [deletingVatOverrideId, setDeletingVatOverrideId] = useState<number | null>(null)
+  const [vatOverrideActionError, setVatOverrideActionError] = useState<string | null>(null)
+
   const refresh = useCallback(() => {
     setError(null)
     Promise.all([
@@ -137,8 +162,9 @@ export default function ManageData({ onTariffStatusChange }: ManageDataProps) {
       getUsageDateRanges(),
       getDayAndNightTariffStatus(),
       getHappyHours(),
+      getVatOverrides(),
     ])
-      .then(([meterPoints, meters, agreements, ranges, tariffStatuses, happyHourEntries]) => {
+      .then(([meterPoints, meters, agreements, ranges, tariffStatuses, happyHourEntries, vatOverrideEntries]) => {
         const combined = meterPoints.map((meterPoint) => ({
           meterPoint,
           meters: meters.filter((meter) => meter.meterPointId === meterPoint.id),
@@ -151,6 +177,7 @@ export default function ManageData({ onTariffStatusChange }: ManageDataProps) {
         setDayAndNightTariffs(tariffStatuses)
         onTariffStatusChange?.(tariffStatuses)
         setHappyHours(happyHourEntries)
+        setVatOverrides(vatOverrideEntries)
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : 'Failed to load account details')
@@ -272,6 +299,34 @@ export default function ManageData({ onTariffStatusChange }: ManageDataProps) {
       .then(() => refresh())
       .catch((err: unknown) => setHappyHourActionError(err instanceof Error ? err.message : 'Failed to delete happy hour'))
       .finally(() => setDeletingHappyHourId(null))
+  }
+
+  const canAddVatOverride = newVatOverride.validFrom !== '' && newVatOverride.vatRate !== ''
+
+  function handleAddVatOverride() {
+    if (!canAddVatOverride) return
+    setVatOverrideActionError(null)
+    setAddingVatOverride(true)
+    createVatOverride(
+      newVatOverride.validFrom,
+      newVatOverride.validTo === '' ? null : newVatOverride.validTo,
+      Number(newVatOverride.vatRate),
+    )
+      .then(() => {
+        setNewVatOverride(EMPTY_VAT_OVERRIDE)
+        refresh()
+      })
+      .catch((err: unknown) => setVatOverrideActionError(err instanceof Error ? err.message : 'Failed to add VAT override'))
+      .finally(() => setAddingVatOverride(false))
+  }
+
+  function handleDeleteVatOverride(id: number) {
+    setVatOverrideActionError(null)
+    setDeletingVatOverrideId(id)
+    deleteVatOverride(id)
+      .then(() => refresh())
+      .catch((err: unknown) => setVatOverrideActionError(err instanceof Error ? err.message : 'Failed to delete VAT override'))
+      .finally(() => setDeletingVatOverrideId(null))
   }
 
   return (
@@ -507,6 +562,87 @@ export default function ManageData({ onTariffStatusChange }: ManageDataProps) {
           </label>
           <button type="button" onClick={handleAddHappyHour} disabled={!canAddHappyHour || addingHappyHour}>
             {addingHappyHour ? 'Adding…' : 'Add'}
+          </button>
+        </div>
+      </section>
+
+      <section className="manage-data__section">
+        <h2>VAT Overrides</h2>
+        <p className="manage-data__section-intro">
+          From 1 Oct 2026 Octopus reports the same rate with and without VAT for electricity, but usage
+          before then was still liable for VAT. Within an override the cost is the ex-VAT rate plus the
+          VAT rate given here (import electricity unit rates and standing charges only); outside any
+          override the inc-VAT rate from Octopus is used. Leave the end date blank for an open-ended period.
+        </p>
+
+        {vatOverrideActionError && <p className="manage-data__error">{vatOverrideActionError}</p>}
+
+        {!error && !vatOverrides && <p>Loading VAT overrides…</p>}
+        {vatOverrides && vatOverrides.length === 0 && <p>No VAT overrides configured.</p>}
+
+        {vatOverrides && vatOverrides.length > 0 && (
+          <table className="vat-override-table">
+            <thead>
+              <tr>
+                <th>Start date</th>
+                <th>End date</th>
+                <th>VAT rate (%)</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {vatOverrides.map((vatOverride) => (
+                <tr key={vatOverride.id}>
+                  <td>{formatLocalDate(vatOverride.validFrom)}</td>
+                  <td>{vatOverride.validTo ? formatLocalDate(vatOverride.validTo) : 'ongoing'}</td>
+                  <td>{vatOverride.vatRate}%</td>
+                  <td className="day-night-table__actions">
+                    <button
+                      type="button"
+                      className="day-night-table__delete"
+                      onClick={() => handleDeleteVatOverride(vatOverride.id)}
+                      disabled={deletingVatOverrideId === vatOverride.id}
+                    >
+                      {deletingVatOverrideId === vatOverride.id ? 'Deleting…' : 'Delete'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        <div className="vat-override-form">
+          <label className="vat-override-form__field">
+            Start date
+            <input
+              type="date"
+              value={newVatOverride.validFrom}
+              onChange={(e) => setNewVatOverride({ ...newVatOverride, validFrom: e.target.value })}
+            />
+          </label>
+          <label className="vat-override-form__field">
+            End date (optional)
+            <input
+              type="date"
+              value={newVatOverride.validTo}
+              onChange={(e) => setNewVatOverride({ ...newVatOverride, validTo: e.target.value })}
+            />
+          </label>
+          <label className="vat-override-form__field">
+            VAT rate (%)
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              max="100"
+              placeholder="5"
+              value={newVatOverride.vatRate}
+              onChange={(e) => setNewVatOverride({ ...newVatOverride, vatRate: e.target.value })}
+            />
+          </label>
+          <button type="button" onClick={handleAddVatOverride} disabled={!canAddVatOverride || addingVatOverride}>
+            {addingVatOverride ? 'Adding…' : 'Add'}
           </button>
         </div>
       </section>
