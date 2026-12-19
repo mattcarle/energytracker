@@ -26,6 +26,8 @@ export default defineConfig(({ mode }) => {
       // Binds the dev server to all network interfaces, not just localhost, so it's reachable at
       // the machine's LAN IP (e.g. from a phone on the same Wi-Fi) - Vite defaults to localhost-only.
       host: true,
+      port: 5173,
+      strictPort: true,
       proxy: {
         // The frontend calls <basePath>/api/... (see src/api/client.ts) so its requests carry the
         // same path prefix in dev as they will once deployed behind the shared reverse proxy (see

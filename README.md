@@ -141,6 +141,8 @@ Useful backend URLs (dev only — both are disabled under the `prod` profile):
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - H2 Console: http://localhost:8080/h2-console
 
+Shortcut: `./dev-backend.sh` runs the same thing in the foreground (refuses to start if port 8080 is taken).
+
 ### 2. Start the frontend
 
 In a separate terminal:
@@ -155,6 +157,9 @@ This starts the Vite dev server (default **http://localhost:5173**) with API cal
 to the backend on port 8080. The app is served under `/energytracker` (matching the production
 Caddy routing - see [Deploying with Docker](#deploying-with-docker) below), so open
 **http://localhost:5173/energytracker/** — visiting the bare root redirects there automatically.
+
+Shortcut: `./dev-frontend.sh` (port 5173, fixed - Vite fails rather than picking another port).
+`./start-dev.sh` / `./stop-dev.sh` run both in the background.
 
 ## Running in production
 
