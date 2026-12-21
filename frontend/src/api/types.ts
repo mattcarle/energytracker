@@ -155,11 +155,15 @@ export interface UsageDateRange {
 export type UserRole = 'ADMIN' | 'USER'
 
 export interface AuthUser {
-  id: number
-  username: string
-  role: UserRole
-  mustChangePassword: boolean
-  createdAt: string
+  name: string | null
+  email: string | null
+  role: UserRole | null
+}
+
+export interface AuthStatus {
+  user: AuthUser | null
+  hasAccess: boolean
+  setupRequired: boolean
 }
 
 export interface AccountLoadResult {
@@ -265,7 +269,6 @@ export interface SolarDateRange {
 }
 
 export interface SetupResult {
-  user: AuthUser
   accountLoad: AccountLoadResult
   usageLoad: UsageLoadResult
   integrityReport: DataIntegrityReport

@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getCurrentUser, getDayAndNightTariffStatus, getSetupStatus, logout } from './api/client'
+import { getAuthStatus, getDayAndNightTariffStatus, logout } from './api/client'
 import type { AuthUser, DayAndNightTariffStatus } from './api/types'
 import Modal from './components/Modal'
 import { useIsMobile } from './hooks/useIsMobile'
-import ChangePassword from './pages/ChangePassword'
-import ChangePasswordSettings from './pages/ChangePasswordSettings'
 import Live from './pages/Live'
 import Login from './pages/Login'
 import ManageData from './pages/ManageData'
 import ManageGrowattData from './pages/ManageGrowattData'
-import ManageUsers from './pages/ManageUsers'
+import NoAccess from './pages/NoAccess'
 import Setup from './pages/Setup'
 import UsageByDay from './pages/UsageByDay'
 import UsageByMonth from './pages/UsageByMonth'
@@ -18,9 +16,9 @@ import UsageByYear from './pages/UsageByYear'
 import './App.css'
 
 type UsagePage = 'usage-day' | 'usage-week' | 'usage-month' | 'usage-year'
-type AdminPage = 'manage-data' | 'manage-growatt-data' | 'manage-users' | 'change-password-settings'
+type AdminPage = 'manage-data' | 'manage-growatt-data'
 type Page = UsagePage | AdminPage | 'live'
-type AuthPhase = 'loading' | 'setup' | 'login' | 'change-password' | 'authenticated'
+type AuthPhase = 'loading' | 'setup' | 'login' | 'no-access' | 'authenticated'
 
 const USAGE_PAGES: { page: UsagePage; label: string }[] = [
   { page: 'usage-day', label: 'Day' },
@@ -69,19 +67,19 @@ function App() {
 
   const refreshAuth = useCallback(() => {
     setPhase('loading')
-    getSetupStatus()
-      .then(({ setupRequired }) => {
-        if (setupRequired) {
+    getAuthStatus()
+      .then((status) => {
+        setUser(status.user)
+        if (!status.user) {
+          setPhase('login')
+        } else if (!status.hasAccess) {
+          setPhase('no-access')
+        } else if (status.setupRequired) {
           setPhase('setup')
-          return
+        } else {
+          setPhase('authenticated')
+          checkDayAndNightSetup(status.user)
         }
-        return getCurrentUser()
-          .then((me) => {
-            setUser(me)
-            setPhase(me.mustChangePassword ? 'change-password' : 'authenticated')
-            if (!me.mustChangePassword) checkDayAndNightSetup(me)
-          })
-          .catch(() => setPhase('login'))
       })
       .catch(() => setPhase('login'))
   }, [checkDayAndNightSetup])
@@ -125,7 +123,7 @@ function App() {
     if (needsDayAndNightSetup) return
     if (
       isMobile &&
-      (page === 'manage-data' || page === 'manage-growatt-data' || page === 'manage-users' || page === 'change-password-settings')
+      (page === 'manage-data' || page === 'manage-growatt-data')
     ) {
       setPage('usage-day')
     }
@@ -139,28 +137,12 @@ function App() {
     }
   }, [needsDayAndNightSetup, page])
 
-  function handleAuthenticated(authenticatedUser: AuthUser) {
-    setUser(authenticatedUser)
-    const needsPasswordChange = authenticatedUser.mustChangePassword
-    setPhase(needsPasswordChange ? 'change-password' : 'authenticated')
-    if (!needsPasswordChange) checkDayAndNightSetup(authenticatedUser)
-  }
-
-  function handlePasswordChanged() {
-    const updated = user ? { ...user, mustChangePassword: false } : null
-    setUser(updated)
-    setPhase('authenticated')
-    checkDayAndNightSetup(updated)
-  }
-
   function handleLogout() {
-    logout().finally(() => {
-      setUser(null)
-      setPage('live')
-      setPhase('login')
-      setNeedsDayAndNightSetup(false)
-      setShowDayAndNightDialog(false)
-    })
+    logout()
+      .then(({ logoutUrl }) => {
+        window.location.href = logoutUrl
+      })
+      .catch(() => window.location.reload())
   }
 
   function selectUsagePage(target: UsagePage) {
@@ -189,20 +171,20 @@ function App() {
   }
 
   if (phase === 'setup') {
-    return <Setup onComplete={handleAuthenticated} />
+    return <Setup onComplete={refreshAuth} />
   }
 
   if (phase === 'login') {
-    return <Login onComplete={handleAuthenticated} />
+    return <Login failed={new URLSearchParams(window.location.search).has('loginFailed')} />
   }
 
-  if (phase === 'change-password' && user) {
-    return <ChangePassword username={user.username} onComplete={handlePasswordChanged} />
+  if (phase === 'no-access') {
+    return <NoAccess email={user?.email ?? null} onLogout={handleLogout} />
   }
 
   const onUsagePage = USAGE_PAGES.some((p) => p.page === page)
   const onAdminPage =
-    page === 'manage-data' || page === 'manage-growatt-data' || page === 'manage-users' || page === 'change-password-settings'
+    page === 'manage-data' || page === 'manage-growatt-data'
 
   return (
     <div className="app-shell">
@@ -268,30 +250,12 @@ function App() {
                   >
                     Manage Growatt Data
                   </button>
-                  <button
-                    type="button"
-                    className={page === 'manage-users' ? 'active' : ''}
-                    onClick={() => selectAdminPage('manage-users')}
-                    disabled={needsDayAndNightSetup}
-                    title={needsDayAndNightSetup ? 'Finish Day/Night tariff setup first' : undefined}
-                  >
-                    Manage Users
-                  </button>
-                  <button
-                    type="button"
-                    className={page === 'change-password-settings' ? 'active' : ''}
-                    onClick={() => selectAdminPage('change-password-settings')}
-                    disabled={needsDayAndNightSetup}
-                    title={needsDayAndNightSetup ? 'Finish Day/Night tariff setup first' : undefined}
-                  >
-                    Change Password
-                  </button>
                 </div>
               )}
             </div>
           )}
           <button type="button" onClick={handleLogout}>
-            Log out ({user?.username})
+            Log out ({user?.name ?? user?.email})
           </button>
         </div>
       </nav>
@@ -321,10 +285,6 @@ function App() {
         <ManageData onTariffStatusChange={applyDayAndNightStatuses} />
       )}
       {page === 'manage-growatt-data' && user?.role === 'ADMIN' && <ManageGrowattData />}
-      {page === 'manage-users' && user?.role === 'ADMIN' && <ManageUsers currentUserId={user.id} />}
-      {page === 'change-password-settings' && user?.role === 'ADMIN' && (
-        <ChangePasswordSettings username={user.username} />
-      )}
       {showDayAndNightDialog && (
         <Modal
           title="Day/Night tariff detected"

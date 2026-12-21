@@ -7,7 +7,6 @@ import com.carle7.energytracker.service.OctopusService.UsageLoadResult;
 
 public class SetupResponse {
 
-    private final UserResponse user;
     private final AccountLoadResult accountLoad;
     private final UsageLoadResult usageLoad;
     private final DataIntegrityReport integrityReport;
@@ -16,18 +15,13 @@ public class SetupResponse {
     private final PlantLoadResult plantLoad;
     private final SolarLoadResult solarLoad;
 
-    public SetupResponse(UserResponse user, AccountLoadResult accountLoad, UsageLoadResult usageLoad,
+    public SetupResponse(AccountLoadResult accountLoad, UsageLoadResult usageLoad,
                           DataIntegrityReport integrityReport, PlantLoadResult plantLoad, SolarLoadResult solarLoad) {
-        this.user = user;
         this.accountLoad = accountLoad;
         this.usageLoad = usageLoad;
         this.integrityReport = integrityReport;
         this.plantLoad = plantLoad;
         this.solarLoad = solarLoad;
-    }
-
-    public UserResponse getUser() {
-        return user;
     }
 
     public AccountLoadResult getAccountLoad() {

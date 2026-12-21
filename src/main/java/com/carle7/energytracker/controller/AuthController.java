@@ -1,76 +1,87 @@
 package com.carle7.energytracker.controller;
 
-import com.carle7.energytracker.dto.ChangePasswordRequest;
+import com.carle7.energytracker.config.AppProperties;
+import com.carle7.energytracker.config.OidcConfig;
+import com.carle7.energytracker.dto.AuthStatus;
 import com.carle7.energytracker.dto.DataIntegrityReport;
 import com.carle7.energytracker.dto.ErrorResponse;
-import com.carle7.energytracker.dto.LoginRequest;
 import com.carle7.energytracker.dto.SetupRequest;
 import com.carle7.energytracker.dto.SetupResponse;
-import com.carle7.energytracker.dto.SetupStatusResponse;
-import com.carle7.energytracker.dto.UserResponse;
-import com.carle7.energytracker.security.UserPrincipal;
 import com.carle7.energytracker.service.DataIntegrityService;
 import com.carle7.energytracker.service.GrowattService;
 import com.carle7.energytracker.service.OctopusService;
-import com.carle7.energytracker.service.UserService;
-import jakarta.servlet.http.HttpServletRequest;
+import com.carle7.energytracker.service.SetupService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
-import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.IOException;
+
+/**
+ * Login itself happens at the shared identity provider: the browser is sent to {@code /api/auth/login}, then on to the
+ * provider, and comes back through Spring Security's callback (see SecurityConfig). Logout is {@code POST
+ * /api/auth/logout}, also in SecurityConfig.
+ */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private final UserService userService;
+    private final SetupService setupService;
     private final OctopusService octopusService;
     private final GrowattService growattService;
     private final DataIntegrityService dataIntegrityService;
-    private final AuthenticationManager authenticationManager;
-    private final SecurityContextRepository securityContextRepository;
+    private final AppProperties props;
 
-    public AuthController(UserService userService, OctopusService octopusService,
-                           GrowattService growattService,
-                           DataIntegrityService dataIntegrityService,
-                           AuthenticationManager authenticationManager,
-                           SecurityContextRepository securityContextRepository) {
-        this.userService = userService;
+    public AuthController(SetupService setupService, OctopusService octopusService,
+                          GrowattService growattService, DataIntegrityService dataIntegrityService,
+                          AppProperties props) {
+        this.setupService = setupService;
         this.octopusService = octopusService;
         this.growattService = growattService;
         this.dataIntegrityService = dataIntegrityService;
-        this.authenticationManager = authenticationManager;
-        this.securityContextRepository = securityContextRepository;
+        this.props = props;
     }
 
-    @GetMapping("/setup-status")
-    public SetupStatusResponse setupStatus() {
-        return new SetupStatusResponse(userService.isSetupRequired());
+    /** Public: tells the app whether to show the login, "no access", the setup wizard or the app itself. */
+    @GetMapping("/status")
+    public AuthStatus status(Authentication authentication) {
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken
+                || !authentication.isAuthenticated() || !(authentication.getPrincipal() instanceof OidcUser oidc)) {
+            return new AuthStatus(null, false, false);
+        }
+        String role = roleOf(authentication);
+        boolean isAdmin = "ADMIN".equals(role);
+        return new AuthStatus(new AuthStatus.Account(oidc.getFullName(), oidc.getEmail(), role),
+                role != null, isAdmin && setupService.isSetupRequired());
     }
 
+    /**
+     * Starts a login: redirects to the identity provider. Absolute, because the app is served under a path prefix that
+     * the edge proxy strips.
+     */
+    @GetMapping("/login")
+    public void login(HttpServletResponse response) throws IOException {
+        response.sendRedirect(props.baseUrl() + OidcConfig.AUTHORIZATION_PATH + "/" + OidcConfig.REGISTRATION_ID);
+    }
+
+    /** Admin only (see SecurityConfig): saves the Octopus/Growatt credentials, then loads the first data. */
     @PostMapping("/setup")
-    public ResponseEntity<?> setup(@RequestBody SetupRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+    public ResponseEntity<?> setup(@RequestBody SetupRequest request) {
         try {
-            userService.setupAdmin(request.getPassword(), request.getOctopusAccountNumber(),
-                    request.getOctopusAuthToken(), request.getGrowattApiToken());
+            setupService.setup(request.getOctopusAccountNumber(), request.getOctopusAuthToken(),
+                    request.getGrowattApiToken());
         } catch (IllegalStateException | IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(e.getMessage()));
         }
-
-        ResponseEntity<UserResponse> loginResponse = authenticateAndRespond("admin", request.getPassword(), httpRequest, httpResponse);
 
         OctopusService.AccountLoadResult accountLoad = octopusService.loadAccountData(false);
         OctopusService.UsageLoadResult usageLoad = octopusService.loadUsageData(false);
@@ -88,52 +99,17 @@ public class AuthController {
             }
         }
 
-        return ResponseEntity.ok(new SetupResponse(loginResponse.getBody(), accountLoad, usageLoad, integrityReport, plantLoad, solarLoad));
+        return ResponseEntity.ok(new SetupResponse(accountLoad, usageLoad, integrityReport, plantLoad, solarLoad));
     }
 
-    @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        try {
-            return authenticateAndRespond(request.getUsername(), request.getPassword(), httpRequest, httpResponse);
-        } catch (BadCredentialsException e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResponse("Invalid username or password"));
+    /** ADMIN, USER, or null for an account without either role. */
+    private static String roleOf(Authentication authentication) {
+        boolean admin = false;
+        boolean user = false;
+        for (GrantedAuthority authority : authentication.getAuthorities()) {
+            admin |= "ROLE_ADMIN".equals(authority.getAuthority());
+            user |= "ROLE_USER".equals(authority.getAuthority());
         }
-    }
-
-    @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
-        new SecurityContextLogoutHandler().logout(request, response, SecurityContextHolder.getContext().getAuthentication());
-        SecurityContextHolder.clearContext();
-        return ResponseEntity.noContent().build();
-    }
-
-    @GetMapping("/me")
-    public UserResponse me(@AuthenticationPrincipal UserPrincipal principal) {
-        return UserResponse.from(principal.getUser());
-    }
-
-    @PostMapping("/change-password")
-    public ResponseEntity<?> changePassword(@AuthenticationPrincipal UserPrincipal principal,
-                                             @RequestBody ChangePasswordRequest request) {
-        try {
-            userService.changePassword(principal.getUser(), request.getCurrentPassword(), request.getNewPassword());
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(e.getMessage()));
-        }
-        return ResponseEntity.noContent().build();
-    }
-
-    private ResponseEntity<UserResponse> authenticateAndRespond(String username, String password,
-                                                                  HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(username, password));
-
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(authentication);
-        SecurityContextHolder.setContext(context);
-        securityContextRepository.saveContext(context, httpRequest, httpResponse);
-
-        UserPrincipal principal = (UserPrincipal) authentication.getPrincipal();
-        return ResponseEntity.ok(UserResponse.from(principal.getUser()));
+        return admin ? "ADMIN" : user ? "USER" : null;
     }
 }

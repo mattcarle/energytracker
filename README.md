@@ -45,12 +45,14 @@ agreements, meters, usage readings, standing charges and unit rates in an H2 dat
 the frontend over REST. `GrowattService` does the equivalent for solar generation, and
 `SolarController` exposes it (plus the live battery/load figures) alongside the usage data.
 
-**Authentication**: on first run, with no `ADMIN` user present, the app requires a one-off
-setup — an admin password plus the Octopus account number and API auth token (this also
+**Authentication**: login is delegated to the shared Keycloak identity provider (the
+`carle7-auth` repo); this app has no passwords or user table. The realm role
+`energytracker-admin` makes someone an admin and `energytracker-user` gives view-only access
+(assigned in the Keycloak admin console); other accounts see "No access". On first run an
+admin completes a one-off setup — the Octopus account number and API auth token (this also
 triggers an initial data load), followed by an optional second step to enter a Growatt API
 token (skippable, and configurable later — see below). The Octopus/Growatt credentials are
 stored in the `OCTOPUS_CREDENTIALS`/`GROWATT_CREDENTIALS` tables, not in a properties file.
-The admin can then add/remove other users, who must change their password on first login.
 
 **Configuration**:
 - `octopus.properties` — Octopus Energy API base URL and meter config.
@@ -93,7 +95,7 @@ they also do an initial load on application startup — on by default in `prod`,
 
 A React 19 + TypeScript SPA built with Vite.
 
-- **`src/pages/`** — screens: login/setup/change-password, manage users, manage Octopus data,
+- **`src/pages/`** — screens: login/setup/no-access, manage Octopus data,
   manage Growatt data, and usage views by half-hour/day/week/month/year (each overlaying
   Solar/Battery/Load when Growatt is configured — see
   [Growatt integration](#growatt-integration-optional) above).
@@ -131,8 +133,8 @@ mvnw.cmd spring-boot:run          # Windows
 ```
 
 This starts the API on **http://localhost:8080** using the `dev` profile (H2 database file at
-`~/h2db/energytracker`). On first run, no admin user exists yet — open the app and follow the
-setup wizard to create an admin password and enter your Octopus Energy account number and API
+`~/h2db/energytracker`). On first run, sign in as an admin (needs the shared dev IdP running: `carle7-auth/dev-idp.sh`; dev user `admin@carle7.test`) and follow the
+setup wizard to enter your Octopus Energy account number and API
 auth token (and, optionally, a Growatt API token — skippable, see
 [Growatt integration](#growatt-integration-optional) above).
 
@@ -202,8 +204,8 @@ java -jar target/energytracker-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
 not pass it as a command-line argument. Once running, the API is served over
 **https://localhost:8443** (or whatever `server.port` you've configured).
 
-On first run, exactly as in dev, no admin user exists yet — open the app and follow the setup
-wizard to create an admin password and enter your Octopus Energy account number and API auth
+On first run, exactly as in dev, sign in as an admin and follow the setup
+wizard to enter your Octopus Energy account number and API auth
 token.
 
 The frontend still needs building and serving separately (`npm run build` in `frontend/`,
@@ -258,8 +260,8 @@ only thing on the host that binds ports 80/443 or terminates TLS. The included
    ```
 
 3. Open `https://<SITE_ADDRESS>/energytracker/` (`SITE_ADDRESS` is configured in `carle7-edge`,
-   not here). On first run, no admin user exists yet — the setup wizard walks you through
-   creating an admin password and entering your Octopus Energy account number and API auth
+   not here). On first run, sign in as an admin — the setup wizard walks you through
+   entering your Octopus Energy account number and API auth
    token.
 
 Check container status/logs with:

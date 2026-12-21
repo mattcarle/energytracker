@@ -16,6 +16,11 @@ services:
       # HikariCP's default 30-minute maxLifetime retires an idle connection), and the next
       # request fails with "The database has been closed".
       SPRING_DATASOURCE_URL: jdbc:h2:file:/data/energytracker-prod;DB_CLOSE_DELAY=-1
+      # Login through the shared identity provider (carle7-auth): this instance is the `energytracker` client there.
+      APP_BASE_URL: ${APP_BASE_URL:-https://carle7.com/energytracker}
+      OIDC_ISSUER: ${OIDC_ISSUER:-https://auth.carle7.com/realms/carle7}
+      OIDC_CLIENT_ID: energytracker
+      OIDC_CLIENT_SECRET: ${ENERGYTRACKER_CLIENT_SECRET:?set ENERGYTRACKER_CLIENT_SECRET (from carle7-auth's .env) in .env}
     volumes:
       - h2-data:/data
     expose:
@@ -61,6 +66,10 @@ services:
       # Scopes this instance's session/CSRF cookies to /energytracker2 (see SecurityConfig) so
       # they don't collide with the primary instance's cookies on the same domain.
       APP_BASE_PATH: /energytracker2
+      OIDC_ISSUER: ${OIDC_ISSUER:-https://auth.carle7.com/realms/carle7}
+      OIDC_CLIENT_ID: energytracker2
+      OIDC_CLIENT_SECRET: ${ENERGYTRACKER2_CLIENT_SECRET:?set ENERGYTRACKER2_CLIENT_SECRET (from carle7-auth's .env) in .env}
+      APP_BASE_URL: https://carle7.com/energytracker2
     volumes:
       - h2-data-2:/data
     expose:

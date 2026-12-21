@@ -49,7 +49,7 @@ Spring Boot REST API that integrates with the Octopus Energy API to track electr
 
 ### Authentication
 
-Spring Security with session-cookie auth. On first run (no `ADMIN` user in `USERS`), the app requires a one-off setup: an admin password plus the Octopus account number and API auth token, which also triggers an initial account+usage data load. The admin can then add/remove other users, who are forced to change their password on first login.
+Login is delegated to the shared Keycloak identity provider (the carle7-auth repo) with Spring Security `oauth2Login` (PKCE); the app has no passwords or user table. Config is `app.oidc.*` / `app.base-url` (env `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `APP_BASE_URL`); dev defaults match carle7-auth's dev realm. Realm role `energytracker-admin` = ADMIN (data, Growatt, first-run setup) and `energytracker-user` = USER (view only); an account with neither sees "No access". Roles are assigned in the Keycloak admin console. `GET /api/auth/status` tells the SPA what to show. First-run setup (an admin enters the Octopus account number and API token, optionally Growatt) runs while no Octopus credentials exist. Each instance (`energytracker`, `energytracker2`) is its own Keycloak client.
 
 ### Development URLs
 

@@ -1,21 +1,19 @@
 import { useState, type FormEvent } from 'react'
-import { setupAdmin } from '../api/client'
-import type { AuthUser, SetupResult } from '../api/types'
+import { setupApp } from '../api/client'
+import type { SetupResult } from '../api/types'
 import DataIntegrityReportView from '../components/DataIntegrityReportView'
 import Modal from '../components/Modal'
 import PasswordInput from '../components/PasswordInput'
 import './AuthScreen.css'
 
 interface SetupProps {
-  onComplete: (user: AuthUser) => void
+  onComplete: () => void
 }
 
 type Step = 'account' | 'growatt'
 
 export default function Setup({ onComplete }: SetupProps) {
   const [step, setStep] = useState<Step>('account')
-  const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
   const [octopusAccountNumber, setOctopusAccountNumber] = useState('')
   const [octopusAuthToken, setOctopusAuthToken] = useState('')
   const [growattApiToken, setGrowattApiToken] = useState('')
@@ -28,11 +26,6 @@ export default function Setup({ onComplete }: SetupProps) {
     event.preventDefault()
     setError(null)
 
-    if (password !== confirmPassword) {
-      setError('Passwords do not match')
-      return
-    }
-
     setStep('growatt')
   }
 
@@ -42,12 +35,12 @@ export default function Setup({ onComplete }: SetupProps) {
   function submit(apiToken: string) {
     setError(null)
     setSubmitting(true)
-    setupAdmin(password, octopusAccountNumber, octopusAuthToken, apiToken || undefined)
+    setupApp(octopusAccountNumber, octopusAuthToken, apiToken || undefined)
       .then((setupResult) => {
         setResult(setupResult)
         setShowIntegrityReport(true)
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to create admin account'))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Setup failed'))
       .finally(() => setSubmitting(false))
   }
 
@@ -66,8 +59,7 @@ export default function Setup({ onComplete }: SetupProps) {
         <div className="auth-screen__card">
           <h1 className="auth-screen__title">You&apos;re all set</h1>
           <p className="auth-screen__subtitle">
-            Admin account created
-            {result.plantLoad ? ', Octopus Energy connected, and Growatt solar connected.' : ' and Octopus Energy connected.'}
+            {result.plantLoad ? 'Octopus Energy and Growatt solar connected.' : 'Octopus Energy connected.'}
           </p>
           <p>
             {result.accountLoad.error
@@ -91,7 +83,7 @@ export default function Setup({ onComplete }: SetupProps) {
                     : '')}
             </p>
           )}
-          <button type="button" className="auth-form__submit" onClick={() => onComplete(result.user)}>
+          <button type="button" className="auth-form__submit" onClick={() => onComplete()}>
             Continue
           </button>
         </div>
@@ -168,44 +160,9 @@ export default function Setup({ onComplete }: SetupProps) {
       <div className="auth-screen__card">
         <h1 className="auth-screen__title">Welcome to Energy Tracker</h1>
         <p className="auth-screen__subtitle">
-          This is the first time the app has run. Choose a password for the admin account
-          (username: <code>admin</code>) and connect your Octopus Energy account.
+          This is the first time the app has run. Connect your Octopus Energy account.
         </p>
         <form className="auth-form" onSubmit={handleAccountStepSubmit}>
-          {/* Fixed username, with no visible input for it - this gives the browser's password
-              manager something to associate the admin password with, so it doesn't have to ask
-              the user to fill in a username by hand when offering to save it. */}
-          <input
-            type="text"
-            name="username"
-            value="admin"
-            autoComplete="username"
-            readOnly
-            className="visually-hidden"
-            aria-hidden="true"
-            tabIndex={-1}
-          />
-          <label className="auth-form__field">
-            <span>Admin password</span>
-            <PasswordInput
-              value={password}
-              onChange={setPassword}
-              minLength={8}
-              autoComplete="new-password"
-              required
-              autoFocus
-            />
-          </label>
-          <label className="auth-form__field">
-            <span>Confirm password</span>
-            <PasswordInput
-              value={confirmPassword}
-              onChange={setConfirmPassword}
-              minLength={8}
-              autoComplete="new-password"
-              required
-            />
-          </label>
           <label className="auth-form__field">
             <span>Octopus account number</span>
             <input

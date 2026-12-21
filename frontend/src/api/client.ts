@@ -1,7 +1,7 @@
 import type {
   AccountLoadResult,
   Agreement,
-  AuthUser,
+  AuthStatus,
   DataIntegrityReport,
   DayAndNightTariffStatus,
   GrowattCredentialsStatus,
@@ -23,7 +23,6 @@ import type {
   UsageByMonthResponse,
   UsageDateRange,
   UsageLoadResult,
-  UserRole,
   VatOverride,
 } from './types'
 
@@ -238,49 +237,25 @@ export function loadGrowattSolarData(deleteAll: boolean): Promise<SolarLoadResul
   return request(`/api/growatt/load?${params.toString()}`, { method: 'POST' })
 }
 
-export function getSetupStatus(): Promise<{ setupRequired: boolean }> {
-  return getJson('/api/auth/setup-status')
+export function getAuthStatus(): Promise<AuthStatus> {
+  return getJson('/api/auth/status')
 }
 
-export function setupAdmin(
-  password: string,
+export function setupApp(
   octopusAccountNumber: string,
   octopusAuthToken: string,
   growattApiToken?: string,
 ): Promise<SetupResult> {
   return request('/api/auth/setup', {
     method: 'POST',
-    body: JSON.stringify({ password, octopusAccountNumber, octopusAuthToken, growattApiToken }),
+    body: JSON.stringify({ octopusAccountNumber, octopusAuthToken, growattApiToken }),
   })
 }
 
-export function login(username: string, password: string): Promise<AuthUser> {
-  return request('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
-}
+/** Where a browser goes to log in: the backend sends it on to the shared identity provider. */
+export const loginUrl = `${API_BASE}/api/auth/login`
 
-export function logout(): Promise<void> {
+/** Ends the session here; the response says where to go to end the identity provider's session too. */
+export function logout(): Promise<{ logoutUrl: string }> {
   return request('/api/auth/logout', { method: 'POST' })
-}
-
-export function getCurrentUser(): Promise<AuthUser> {
-  return getJson('/api/auth/me')
-}
-
-export function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-  return request('/api/auth/change-password', {
-    method: 'POST',
-    body: JSON.stringify({ currentPassword, newPassword }),
-  })
-}
-
-export function getUsers(): Promise<AuthUser[]> {
-  return getJson('/api/users')
-}
-
-export function createUser(username: string, initialPassword: string, role: UserRole): Promise<AuthUser> {
-  return request('/api/users', { method: 'POST', body: JSON.stringify({ username, initialPassword, role }) })
-}
-
-export function deleteUser(id: number): Promise<void> {
-  return request(`/api/users/${id}`, { method: 'DELETE' })
 }
