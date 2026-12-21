@@ -175,7 +175,8 @@ function App() {
   }
 
   if (phase === 'login') {
-    return <Login failed={new URLSearchParams(window.location.search).has('loginFailed')} />
+    const params = new URLSearchParams(window.location.search)
+    return <Login failed={params.has('loginFailed')} loggedOut={params.has('loggedOut')} />
   }
 
   if (phase === 'no-access') {

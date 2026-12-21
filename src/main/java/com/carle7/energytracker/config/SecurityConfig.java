@@ -94,7 +94,8 @@ public class SecurityConfig {
                         // Also ends the identity provider's session; otherwise "Log in" would sign straight back in.
                         // The SPA navigates to the returned URL (a fetch can't follow a cross-site redirect).
                         .logoutSuccessHandler((request, response, authentication) -> {
-                            String back = props.baseUrl() + "/";
+                            // ?loggedOut=1 makes the SPA show a "logged out" page instead of sending the visitor straight back to the login.
+                            String back = props.baseUrl() + "/?loggedOut=1";
                             String url = back;
                             if (authentication != null && authentication.getPrincipal() instanceof OidcUser oidc
                                     && oidc.getIdToken() != null) {
