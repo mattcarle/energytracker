@@ -70,8 +70,12 @@
     border: 1px solid var(--border);
     border-radius: 16px;
   }
+  /* "wide: true" puts a landscape screenshot above its text at full width */
+  article.wide, article.wide:nth-of-type(even) { grid-template-columns: 1fr; gap: 16px; }
+  article.wide .shot, article.wide:nth-of-type(even) .shot { order: 0; max-width: none; }
   h3 { margin: 0 0 8px; }
   article p { margin: 0; color: var(--muted); }
+  article p + p { margin-top: 12px; }
   footer { padding: 48px 0 32px; text-align: center; color: var(--muted); }
   @media (max-width: 640px) {
     article, article:nth-of-type(even) { grid-template-columns: 1fr; gap: 16px; padding: 16px; }
@@ -95,28 +99,19 @@
 // ============================================================
 //  EDIT THIS LIST. Everything on the page is built from it.
 //  "file" is the image's name, in the same folder as this file.
+//  Add "wide: true" for a landscape screenshot.
 //  "table" is optional; its first row is the column headings.
+//  For several paragraphs, give "text" a list: ['First.', 'Second.']
 //  Use \' for an apostrophe inside '...'.
 // ============================================================
 const sections = [
   {
-    id: 'start',
-    heading: 'Getting started',
-    intro: 'Signing in to the app.',
-    shots: [
-      { file: '01-Login.jpg', title: 'Log in',
-        text: 'Sign in with your email and password, or with a passkey. New users can create an account from the same screen.' },
-    ]
-  },
-  {
     id: 'live',
     heading: 'Live',
-    intro: 'What the house is doing right now.',
+    intro: 'Snapshot of energy usage and solar generation right now.',
     shots: [
-      { file: '02-LiveView.jpg', title: 'Live readings',
-        text: 'Total solar so far today, with current solar, grid, battery and household load, and how full the battery is. Here the battery and solar are covering the house, so nothing is coming from the grid.' },
-      { file: '03-LiveViewSolarGraph.jpg', title: 'Today\'s solar curve',
-        text: 'Scrolling down shows solar output through the day, from first light to the latest reading.' },
+      { file: '02-Live-Readings.jpg', title: 'Live readings and today\'s solar curve',
+        text: 'Total solar so far today, with current solar, grid, battery and household load, and how full the battery is. Here the battery and solar are covering the house, so nothing is coming from the grid. Below, a graph shows solar output through the day, from first light to the latest reading.' },
     ]
   },
   {
@@ -124,33 +119,42 @@ const sections = [
     heading: 'Day',
     intro: 'Half-hourly detail for a single day. Three days show how much they can differ: a typical September day, a day with a free "Happy Hour", and a dull day in late November.',
     table: [
-      ['', '24 Sep', '20 Sep (Happy Hour)', '26 Nov'],
+      ['', '24 Sep (Typical)', '20 Sep (Happy Hour)', '26 Nov (Winter)'],
       ['Solar generated', '13.40 kWh', '16.40 kWh', '3.50 kWh'],
-      ['Imported', '20.08 kWh', '34.19 kWh', 'not shown'],
-      ['Exported', '5.14 kWh', '9.56 kWh', 'none visible'],
+      ['Imported', '20.08 kWh', '34.19 kWh', '57.73 kWh'],
+      ['Exported', '5.14 kWh', '9.56 kWh', '0.00 kWh'],
       ['Net cost', '£1.22', '£0.18', '£3.78'],
     ],
     shots: [
-      { file: '04-DayView24SeptGraphKwh.jpg', title: '24 September: energy',
-        text: 'A typical pattern: cheap off-peak import overnight, solar through the day with the surplus exported, and only a little peak-rate import, mostly late in the evening.' },
-      { file: '05-DayView24SeptGraphCost.jpg', title: '24 September: cost',
-        text: 'The same day in pounds. The standing charge is spread across every half hour, and the late evening peak-rate slots stand out far more than they do in kWh.' },
-      { file: '06-DayView24SeptSummaryImport.jpg', title: '24 September: import summary',
+      { file: '03-Day-24Sep-EnergyBattery.png', title: '24 September: energy and battery',
+        text: [
+          'This shows a typical pattern over the course of a day. The battery (shown in red), charges overnight on cheap off-peak electricity and is fully charged by the time the off-peak period ends at 05:30.',
+          'During the day, energy is consumed from the battery rather than the grid and the charge level decreases gradually until 08:00. After that time, the solar generation exceeds the load and the excess is used to recharge the battery. Once the battery is full (at around 10:30) we start exporting energy back to the grid.',
+          'The later export between 18:00 and 19:00 is a power-down session, where Octopus rewards using less energy during periods of high demand. Only a small amount of energy is imported at peak-rate, mostly late in the evening once the battery is depleted.',
+        ] },
+      { file: '04-Day-24Sep-Cost.jpg', title: '24 September: cost',
+        text: 'The same day showing the cost (£) instead of usage (kWh). The standing charge is spread across every half hour, and the late evening peak-rate slots stand out far more than they do in kWh.' },
+      { file: '05-Day-24Sep-SummaryImport.jpg', title: '24 September: import summary',
         text: '88.4% of import was off-peak at 3.99p. The 11.6% at peak rate (29.19p) cost almost as much. Average import rate: 6.92p per kWh.' },
-      { file: '07-DayView24SeptSummaryExportAndNet.jpg', title: '24 September: export and net total',
+      { file: '06-Day-24Sep-SummaryExportNet.jpg', title: '24 September: export and net total',
         text: 'Exporting 5.14 kWh earned £0.62, bringing the day\'s net cost down to £1.22.' },
-      { file: '16-DayView20SeptHappyHour.jpg', title: '20 September: Happy Hour',
+      { file: '07-Day-20Sep-HappyHour.jpg', title: '20 September: Happy Hour',
         text: 'The shaded band marks a Happy Hour, when electricity is free. Unlike 24 September, there is a large block of import in the middle of the day, on top of the usual overnight import.' },
-      { file: '17-DayView20SeptSummary.jpg', title: '20 September: import summary',
-        text: 'Almost half the import (16.57 kWh) was free. That took the average rate down to 2.57p per kWh, against 6.92p on 24 September.' },
-      { file: '18-DayView20SeptSummaryFull.jpg', title: '20 September: import and export',
-        text: 'Import and export together. Export earned £1.15, nearly twice as much as on 24 September.' },
-      { file: '19-DayView20SeptSummaryExportAndTotal.jpg', title: '20 September: savings and net total',
-        text: 'The Happy Hour saved £4.84. The day used far more grid energy than 24 September, yet cost only £0.18 net.' },
-      { file: '20-DayView26NovGraphKwh.jpg', title: '26 November: energy',
-        text: 'Winter looks very different. Solar is a fraction of September\'s, there is no visible export, and overnight off-peak import is around three times higher per half hour.' },
-      { file: 'DayView26NovCost.jpg', title: '26 November: cost',
-        text: 'The day cost £3.78, about three times 24 September. Peak-rate import from mid-evening is a much bigger share of the picture.' },
+      { file: '08-Day-20Sep-EnergyBattery.png', title: '20 September: with the battery',
+        text: 'The red line adds the battery\'s charge level. It charges overnight at the cheaper off-peak rate (3.99p). Before the Happy Hour we export energy from the battery (paid at 12p), then charge it back up to full for free during the Happy Hour.' },
+      { file: '09-Day-20Sep-SummaryImportExport.jpg', title: '20 September: import and export',
+        text: 'Almost half the import (16.57 kWh) was free. That took the average rate down to 2.57p per kWh, against 6.92p on 24 September. Export earned £1.15, nearly twice as much as on that day.' },
+      { file: '10-Day-20Sep-SummaryExportNet.jpg', title: '20 September: savings and net total',
+        text: 'The Happy Hour saved £4.84. The day used far more grid energy than 24 September, yet cost only £0.18 net (vs. £1.22).' },
+      { file: '11-Day-26Nov-EnergyBattery.png', wide: true, title: '26 November: energy and battery',
+        text: [
+          'Winter looks very different. Solar is a fraction of September\'s and nothing is exported. Also, overnight off-peak import is around three times higher per half hour, because the electric car was charging overnight.',
+          'The battery (in red) also charges overnight and is full by about 04:00. With so little solar it cannot be topped up much during the day, so it runs down to 10% by about 20:30. From then until the off-peak period starts, the house uses peak-rate electricity from the grid.',
+        ] },
+      { file: '12-Day-26Nov-Cost.jpg', title: '26 November: cost',
+        text: 'The day cost £3.78, about three times 24 September (although some of this is EV charging). Peak-rate import from mid-evening is clear to see.' },
+      { file: '13-Day-26Nov-Summary.png', title: '26 November: summary',
+        text: '57.73 kWh imported, 91.7% of it off-peak, and nothing exported. The average rate was 5.81p per kWh. Unit rates and the standing charge were a little lower than on the September days.' },
     ]
   },
   {
@@ -158,9 +162,9 @@ const sections = [
     heading: 'Week',
     intro: 'Seven days side by side, here with gas switched on.',
     shots: [
-      { file: '14-WeekViewCostInclGas.jpg', title: 'Electricity and gas costs',
+      { file: '14-Week-CostWithGas.jpg', title: 'Electricity and gas costs',
         text: 'Week starting 26 October. Gas sits in its own bar beside electricity and is the larger cost on most days.' },
-      { file: '15-WeekViewGasSummary.jpg', title: 'Gas summary',
+      { file: '15-Week-SummaryGas.jpg', title: 'Gas summary',
         text: 'Gas usage, unit rate, standing charge and daily average: 408.26 kWh for £24.14 over the week.' },
     ]
   },
@@ -169,13 +173,13 @@ const sections = [
     heading: 'Month',
     intro: 'Daily totals for September 2026.',
     shots: [
-      { file: '08-MonthViewSeptGraphKwh.jpg', title: 'Energy by day',
-        text: 'Off-peak and peak import, export, solar and Happy Hour usage for each day. Days with heavy overnight import are easy to spot.' },
-      { file: '09-MonthViewSeptGraphCost.jpg', title: 'Cost by day',
-        text: 'The same month in pounds, with the standing charge. Export credit below the line offsets much of the spend: £18.64 net for the month.' },
-      { file: '10-MonthViewSeptSummary.jpg', title: 'Import summary',
+      { file: '16-Month-Sep-Energy.jpg', title: 'Energy by day',
+        text: 'Off-peak and peak import, export, solar and Happy Hour usage for each day. Days with heavy overnight import (EV charging) are easy to spot.' },
+      { file: '17-Month-Sep-Cost.jpg', title: 'Cost by day',
+        text: 'The same month showing the cost in pounds, including the standing charge. Export credit below the line offsets much of the spend: £18.64 net for the month.' },
+      { file: '18-Month-Sep-SummaryImport.jpg', title: 'Import summary',
         text: '745.69 kWh imported for £52.29, including 51.39 kWh free in Happy Hours. 87.1% was off-peak, at an average rate of 5.22p per kWh.' },
-      { file: '11-MonthViewSeptSummary2.jpg', title: 'Export, solar and net total',
+      { file: '19-Month-Sep-SummaryExportNet.jpg', title: 'Export, solar and net total',
         text: '386.60 kWh of solar and 280.43 kWh exported, worth £33.65, leaving a net cost of £18.64 (£0.62 a day).' },
     ]
   },
@@ -184,10 +188,12 @@ const sections = [
     heading: 'Year',
     intro: 'The seasons at a glance. Hatched bars mark missing data, with estimates from the Growatt inverter.',
     shots: [
-      { file: '12-YearViewKwh.jpg', title: 'Energy by month',
+      { file: '20-Year-2026-Energy.jpg', title: 'Energy by month',
         text: 'Solar and export peak in July and almost vanish in winter, when peak-rate import rises.' },
-      { file: '13-YearViewCost.jpg', title: 'Cost by month',
+      { file: '21-Year-2026-Cost.jpg', title: 'Cost by month',
         text: 'January and February cost the most. From spring to late summer, export earnings offset much of the bill. Net total for 2026 so far: £471.34.' },
+      { file: '22-Year-2026-NetCost.png', title: 'Net cost by month',
+        text: 'Net cost is import and standing charges less export earnings. In the summer months, net electricity costs are zero or negative.' },
     ]
   },
 ];
@@ -214,11 +220,11 @@ sections.forEach(section => {
 
   section.shots.forEach(shot => {
     const img = el('img', { src: shot.file, alt: shot.title, loading: 'lazy' });
-    block.append(el('article', {},
+    block.append(el('article', { className: shot.wide ? 'wide' : '' },
       el('a', { className: 'shot', href: shot.file, target: '_blank' }, img),
       el('div', {},
         el('h3', { textContent: shot.title }),
-        el('p', { textContent: shot.text }))));
+        ...[shot.text].flat().map(text => el('p', { textContent: text })))));
   });
 
   document.getElementById('main').append(block);
