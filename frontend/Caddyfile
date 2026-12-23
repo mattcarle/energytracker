@@ -29,9 +29,15 @@
 		redir * {$APP_PATH:/energytracker}/ 308
 	}
 
+	# The static screenshot tour (public/tour/). Without the trailing slash, try_files below would
+	# fall back to the app's index.html.
+	handle {$APP_PATH:/energytracker}/tour {
+		redir * {$APP_PATH:/energytracker}/tour/ 308
+	}
+
 	handle_path {$APP_PATH:/energytracker}/* {
 		root * /srv
 		file_server
-		try_files {path} /index.html
+		try_files {path} {path}index.html /index.html
 	}
 }
