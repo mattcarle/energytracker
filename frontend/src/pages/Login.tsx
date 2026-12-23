@@ -37,6 +37,7 @@ export default function Login({ failed, loggedOut }: LoginProps) {
         <a className="auth-form__submit" href={loginUrl} style={{ textAlign: 'center', textDecoration: 'none' }}>
           {failed ? 'Try again' : 'Log in'}
         </a>
+        <p><a href="https://carle7.com/">Back to carle7.com</a></p>
       </div>
     </div>
   )
