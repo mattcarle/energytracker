@@ -36,6 +36,7 @@ backup() {
     docker compose stop -t 60 "$service"
   fi
   docker compose cp "$service:/data/$db.mv.db" "$copy"
+  chmod 600 "$copy"   # docker cp keeps the mode from the container, ignoring umask
   if [ -n "$stopped" ]; then
     docker compose start "$stopped"
     stopped=""
